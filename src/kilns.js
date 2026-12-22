@@ -208,10 +208,11 @@
     for (const kiln of state.kilns) {
       kiln.bounce = Math.max(0, kiln.bounce - dt * 4);
 
-      // Gentle autonomous thermal drift keeps players attentive without punishing spikes
-      let drift = kiln.driftRate;
+      // Autonomous thermal drift escalates subtly as the alpine fog thickens
+      const fogFactor = state.fog ? 1 + state.fog.density * 0.9 : 1;
+      let drift = kiln.driftRate * fogFactor;
       if (kiln.driftMode === "wave") {
-        drift = Math.sin(state.elapsed * 0.35 + 1.2) * kiln.driftRate * 1.45;
+        drift = Math.sin(state.elapsed * 0.35 + 1.2) * kiln.driftRate * 1.45 * fogFactor;
       }
       kiln.temp = Math.max(KILNS.minTemp, Math.min(KILNS.maxTemp, kiln.temp + drift * dt));
       kiln.trend = Math.abs(drift) < 0.25 ? 0 : drift > 0 ? 1 : -1;

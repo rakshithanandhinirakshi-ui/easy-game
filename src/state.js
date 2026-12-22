@@ -32,6 +32,14 @@
       windWisps: [],
       lanterns: [],
       peakPlumes: [],
+      fog: {
+        density: CONFIG.FOG.initialDensity,
+        level: 1,
+        label: "Clear",
+        sightRadius: CONFIG.FOG.maxSightRadius,
+        banks: [],
+        windForce: 0,
+      },
 
       // Active gameplay entities
       player: {
@@ -106,6 +114,11 @@
     state.onBridgeId = null;
     state.fallState = null;
     state.failureReason = null;
+    state.fog.density = CONFIG.FOG.initialDensity;
+    state.fog.level = 1;
+    state.fog.label = "Clear";
+    state.fog.sightRadius = CONFIG.FOG.maxSightRadius;
+    state.fog.windForce = 0;
 
     state.player.x = CONFIG.PLAYER.spawnX;
     state.player.y = CONFIG.PLAYER.spawnY;

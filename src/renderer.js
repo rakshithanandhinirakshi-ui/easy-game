@@ -121,13 +121,13 @@
       ctx.font = '800 20px "Segoe UI", system-ui, sans-serif';
       ctx.fillText(`${stats.minCoreHp}%`, 352, 40);
 
-      // Top-right timer & controls card
-      drawCartoonPanel(WIDTH - 252, 16, 230, 52, 14);
+      // Top-right timer, fog visibility level & controls card
+      drawCartoonPanel(WIDTH - 318, 16, 296, 52, 14);
 
       ctx.fillStyle = COLORS.uiMuted;
       ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = "left";
-      ctx.fillText("TIME", WIDTH - 236, 25);
+      ctx.fillText("TIME", WIDTH - 302, 25);
 
       const mins = Math.floor(state.runTime / 60);
       const secs = Math.floor(state.runTime % 60);
@@ -135,12 +135,34 @@
 
       ctx.fillStyle = COLORS.uiText;
       ctx.font = '800 20px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(clock, WIDTH - 236, 40);
+      ctx.fillText(clock, WIDTH - 302, 40);
+
+      // Divider
+      ctx.strokeStyle = "rgba(216, 242, 255, 0.25)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(WIDTH - 246, 26);
+      ctx.lineTo(WIDTH - 246, 58);
+      ctx.stroke();
+
+      const fog = state.fog || { label: "Clear", density: 0.06 };
+      ctx.fillStyle = COLORS.uiMuted;
+      ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText("FOG", WIDTH - 234, 25);
+
+      ctx.fillStyle =
+        fog.density > 0.6
+          ? "#ff7566"
+          : fog.density > 0.35
+            ? "#ffd166"
+            : "#a8e6ff";
+      ctx.font = '800 14px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(fog.label, WIDTH - 234, 42);
 
       ctx.fillStyle = COLORS.uiMuted;
-      ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
+      ctx.font = '600 10.5px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = "right";
-      ctx.fillText("E Interact · P Pause · R Reset", WIDTH - 36, 45);
+      ctx.fillText("E · Q/F · P · R", WIDTH - 36, 45);
 
       // Compact top-center badge when player is carrying a colored filament plug
       if (state.heldFilament) {
@@ -395,18 +417,6 @@
       }
 
       entities.drawParticles(ctx, state);
-
-      if (state.phase === PHASES.PLAYING) {
-        hazards.drawPlayerDangerWarning(ctx, state);
-        if (state.nearbyComponent) {
-          pyrometers.drawComponentPrompt(ctx, state);
-        } else if (state.nearbyKilnId && !state.nearbyPropId) {
-          kilns.drawKilnPrompt(ctx, state);
-        } else {
-          entities.drawInteractPrompt(ctx, state);
-        }
-        entities.drawActiveMessage(ctx, state);
-      }
     }
 
     function render(state) {
@@ -454,6 +464,23 @@
 
       // 8. Multi-layer parallax winter snowfall (distant dust, crisp mid, bokeh foreground)
       environment.drawSnowfall(ctx, state);
+
+      // 8b. Naturally drifting thickening alpine fog & soft beacon glows shining through mist
+      environment.drawDriftingFog(ctx, state);
+      environment.drawIndicatorGlowThroughFog(ctx, state);
+
+      // 8c. Keep player danger warnings & interaction prompts readable above the fog
+      if (state.phase === PHASES.PLAYING) {
+        hazards.drawPlayerDangerWarning(ctx, state);
+        if (state.nearbyComponent) {
+          pyrometers.drawComponentPrompt(ctx, state);
+        } else if (state.nearbyKilnId && !state.nearbyPropId) {
+          kilns.drawKilnPrompt(ctx, state);
+        } else {
+          entities.drawInteractPrompt(ctx, state);
+        }
+        entities.drawActiveMessage(ctx, state);
+      }
 
       // 9. Soft winter frame vignette for immersive focus
       drawAtmosphereVignette();

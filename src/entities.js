@@ -614,6 +614,11 @@
       updateFacingFromInput(player, move.x, move.y, dt);
     }
 
+    // Subtle alpine crosswind push during dense fog / whiteout phases
+    if (state.fog && state.fog.windForce !== 0) {
+      player.vx += state.fog.windForce * dt;
+    }
+
     const damping = Math.exp(-PLAYER.iceFriction * dt);
     player.vx *= damping;
     player.vy *= damping;

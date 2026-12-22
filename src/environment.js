@@ -1029,6 +1029,28 @@
         size: 8 + rng() * 14,
       };
     });
+
+    // Natural drifting multi-layer alpine fog banks
+    state.fog.density = CONFIG.FOG.initialDensity;
+    state.fog.level = 1;
+    state.fog.label = "Clear";
+    state.fog.sightRadius = CONFIG.FOG.maxSightRadius;
+    state.fog.windForce = 0;
+    state.fog.banks = Array.from({ length: CONFIG.FOG.bankCount }, (_, i) => {
+      const isBack = i < CONFIG.FOG.bankCount / 2;
+      return {
+        x: rng() * (WIDTH + 480) - 240,
+        y: ICEFIELD.y - 30 + rng() * (ICEFIELD.height + 110),
+        rx: 150 + rng() * 170,
+        ry: 46 + rng() * 58,
+        speed: (isBack ? 14 : 28) + rng() * 18,
+        dir: i % 3 === 0 ? -1 : 1,
+        bobAmp: 6 + rng() * 10,
+        bobFreq: 0.35 + rng() * 0.45,
+        phase: rng() * Math.PI * 2,
+        alphaBase: isBack ? 0.28 : 0.4,
+      };
+    });
   }
 
   function updateAmbient(state, dt) {
@@ -1070,6 +1092,58 @@
       plume.life += plume.speed * dt;
       if (plume.life >= 1) {
         plume.life -= 1;
+      }
+    }
+
+    // Drift fog banks naturally and gradually thicken visibility loss during active gameplay
+    const fog = state.fog;
+    if (fog && fog.banks) {
+      if (state.phase === "playing") {
+        const progress = Math.min(1, state.runTime / CONFIG.FOG.rampDuration);
+        const swell = Math.sin(state.elapsed * 0.32) * 0.035;
+        fog.density = Math.max(
+          CONFIG.FOG.initialDensity,
+          Math.min(
+            CONFIG.FOG.maxDensity,
+            CONFIG.FOG.initialDensity + progress * (CONFIG.FOG.maxDensity - CONFIG.FOG.initialDensity) + swell
+          )
+        );
+      } else if (state.phase === "title") {
+        fog.density = CONFIG.FOG.initialDensity + Math.sin(state.elapsed * 0.4) * 0.02;
+      }
+
+      const norm =
+        (fog.density - CONFIG.FOG.initialDensity) /
+        Math.max(0.01, CONFIG.FOG.maxDensity - CONFIG.FOG.initialDensity);
+      fog.sightRadius =
+        CONFIG.FOG.maxSightRadius -
+        norm * (CONFIG.FOG.maxSightRadius - CONFIG.FOG.minSightRadius);
+
+      if (norm < 0.2) {
+        fog.level = 1;
+        fog.label = "Clear";
+      } else if (norm < 0.42) {
+        fog.level = 2;
+        fog.label = "Mist";
+      } else if (norm < 0.65) {
+        fog.level = 3;
+        fog.label = "Foggy";
+      } else if (norm < 0.85) {
+        fog.level = 4;
+        fog.label = "Dense";
+      } else {
+        fog.level = 5;
+        fog.label = "Whiteout";
+      }
+
+      fog.windForce =
+        norm > 0.3 ? Math.sin(state.elapsed * 0.55) * (norm - 0.3) * 1.43 * CONFIG.FOG.maxWindPush : 0;
+
+      const speedMult = 1 + norm * 1.1;
+      for (const bank of fog.banks) {
+        bank.x += bank.dir * bank.speed * speedMult * dt;
+        if (bank.x - bank.rx > WIDTH + 80) bank.x = -bank.rx - 60;
+        else if (bank.x + bank.rx < -80) bank.x = WIDTH + bank.rx + 60;
       }
     }
   }
@@ -1252,6 +1326,102 @@
     ctx.restore();
   }
 
+  function drawDriftingFog(ctx, state) {
+    const fog = state.fog;
+    if (!fog || !fog.banks) return;
+
+    const d = Math.max(0, Math.min(1, fog.density));
+    const px = state.player.x;
+    const py = state.player.y;
+    const clearR = fog.sightRadius * 0.36;
+    const outerR = Math.max(clearR + 90, fog.sightRadius);
+
+    // 1. Soft radial whiteout blanket centered on the player (preserves close visibility)
+    ctx.save();
+    const veil = ctx.createRadialGradient(px, py, clearR, px, py, outerR);
+    veil.addColorStop(0, `rgba(220, 238, 250, ${(d * 0.08).toFixed(3)})`);
+    veil.addColorStop(0.55, `rgba(210, 232, 246, ${(d * 0.42).toFixed(3)})`);
+    veil.addColorStop(1, `rgba(196, 222, 240, ${(d * 0.86).toFixed(3)})`);
+    ctx.fillStyle = veil;
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    // 2. Billowing drifting cartoon fog clouds sweeping naturally across the icefield
+    for (const bank of fog.banks) {
+      const bobY = Math.sin(state.elapsed * bank.bobFreq + bank.phase) * bank.bobAmp;
+      const distToPlayer = Math.hypot(bank.x - px, bank.y + bobY - py);
+      // Part the fog slightly right around the player explorer
+      const proximityFade = distToPlayer < fog.sightRadius * 0.55 ? 0.42 + (distToPlayer / (fog.sightRadius * 0.55)) * 0.58 : 1;
+      const alpha = Math.min(0.68, bank.alphaBase * (0.28 + d * 1.15) * proximityFade);
+      if (alpha < 0.02) continue;
+
+      const grad = ctx.createRadialGradient(bank.x, bank.y + bobY, 12, bank.x, bank.y + bobY, bank.rx);
+      grad.addColorStop(0, `rgba(238, 247, 253, ${alpha.toFixed(3)})`);
+      grad.addColorStop(0.55, `rgba(216, 236, 249, ${(alpha * 0.62).toFixed(3)})`);
+      grad.addColorStop(1, "rgba(216, 236, 249, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(bank.x, bank.y + bobY, bank.rx, bank.ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawIndicatorGlowThroughFog(ctx, state) {
+    const fog = state.fog;
+    if (!fog || fog.density < 0.14) return;
+    // Soft glowing beacons keep key landmarks & hazards partially visible through mist
+    const visibility = Math.max(0.24, 1 - fog.density * 0.72);
+    ctx.save();
+    ctx.globalAlpha = visibility;
+
+    // Warm lanterns shine softly through the fog
+    for (const l of state.lanterns || []) {
+      const g = ctx.createRadialGradient(l.x, l.y - 30, 2, l.x, l.y - 30, 44);
+      g.addColorStop(0, "rgba(255, 224, 120, 0.55)");
+      g.addColorStop(1, "rgba(255, 224, 120, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(l.x, l.y - 30, 44, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Pyrometer assembly status pips glow faintly through rising haze
+    for (const asm of state.pyrometers || []) {
+      const col =
+        asm.thermalStatus === "overheat"
+          ? "rgba(255, 92, 77, 0.78)"
+          : asm.calibrated
+            ? "rgba(51, 217, 130, 0.68)"
+            : "rgba(120, 230, 255, 0.52)";
+      const g = ctx.createRadialGradient(asm.x, asm.y - 16, 2, asm.x, asm.y - 16, 34);
+      g.addColorStop(0, col);
+      g.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(asm.x, asm.y - 16, 34, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Kiln hearth glow beacons hint at West/Center/East kiln zones
+    for (const k of state.kilns || []) {
+      const col =
+        k.status === "high"
+          ? "rgba(255, 92, 77, 0.72)"
+          : k.status === "low"
+            ? "rgba(105, 212, 255, 0.55)"
+            : "rgba(255, 206, 92, 0.52)";
+      const g = ctx.createRadialGradient(k.x, k.y - 6, 3, k.x, k.y - 6, 38);
+      g.addColorStop(0, col);
+      g.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(k.x, k.y - 6, 38, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
   AlpineGame.environment = {
     traceIcefieldPath,
     clampPointToIcefield,
@@ -1265,5 +1435,7 @@
     drawWindWisps,
     drawIceGlints,
     drawSnowfall,
+    drawDriftingFog,
+    drawIndicatorGlowThroughFog,
   };
 })();

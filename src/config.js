@@ -80,6 +80,16 @@
       maxTemp: 310,
     }),
 
+    FOG: Object.freeze({
+      initialDensity: 0.06,
+      maxDensity: 0.78,
+      rampDuration: 90,
+      bankCount: 16,
+      minSightRadius: 168,
+      maxSightRadius: 460,
+      maxWindPush: 26,
+    }),
+
     FILAMENT_COLORS: Object.freeze({
       red: Object.freeze({
         key: "red",
