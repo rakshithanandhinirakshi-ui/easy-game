@@ -146,23 +146,36 @@
       ctx.stroke();
 
       const fog = state.fog || { label: "Clear", density: 0.06 };
-      ctx.fillStyle = COLORS.uiMuted;
-      ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText("FOG", WIDTH - 234, 25);
-
-      ctx.fillStyle =
+      const fogVis = Math.max(0, Math.min(1, 1 - fog.density / CONFIG.FOG.maxDensity));
+      const fogColor =
         fog.density > 0.6
           ? "#ff7566"
           : fog.density > 0.35
             ? "#ffd166"
             : "#a8e6ff";
-      ctx.font = '800 14px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(fog.label, WIDTH - 234, 42);
+
+      ctx.fillStyle = COLORS.uiMuted;
+      ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText("FOG", WIDTH - 234, 24);
+
+      ctx.fillStyle = fogColor;
+      ctx.font = '800 12.5px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`${fog.label}`, WIDTH - 234, 38);
+
+      // Compact live visibility bar showing fog closing in
+      ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+      ctx.beginPath();
+      ctx.roundRect(WIDTH - 234, 55, 76, 4.5, 2.2);
+      ctx.fill();
+      ctx.fillStyle = fogColor;
+      ctx.beginPath();
+      ctx.roundRect(WIDTH - 234, 55, Math.max(4, 76 * fogVis), 4.5, 2.2);
+      ctx.fill();
 
       ctx.fillStyle = COLORS.uiMuted;
       ctx.font = '600 10.5px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = "right";
-      ctx.fillText("E · Q/F · P · R", WIDTH - 36, 45);
+      ctx.fillText("E · Q/F · P · R", WIDTH - 36, 44);
 
       // Compact top-center badge when player is carrying a colored filament plug
       if (state.heldFilament) {

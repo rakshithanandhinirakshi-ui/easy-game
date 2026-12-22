@@ -1345,6 +1345,15 @@
     ctx.fillStyle = veil;
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
+    // 1b. Subtle rolling horizon haze band tying mountain mist into the foreground fog
+    const hazeAlpha = Math.min(0.42, d * 0.52);
+    const horizonHaze = ctx.createLinearGradient(0, ICEFIELD.horizonY - 90, 0, ICEFIELD.y + 80);
+    horizonHaze.addColorStop(0, `rgba(218, 236, 248, ${(hazeAlpha * 0.25).toFixed(3)})`);
+    horizonHaze.addColorStop(0.5, `rgba(214, 234, 247, ${hazeAlpha.toFixed(3)})`);
+    horizonHaze.addColorStop(1, "rgba(214, 234, 247, 0)");
+    ctx.fillStyle = horizonHaze;
+    ctx.fillRect(0, ICEFIELD.horizonY - 90, WIDTH, 200);
+
     // 2. Billowing drifting cartoon fog clouds sweeping naturally across the icefield
     for (const bank of fog.banks) {
       const bobY = Math.sin(state.elapsed * bank.bobFreq + bank.phase) * bank.bobAmp;
@@ -1417,6 +1426,34 @@
       ctx.beginPath();
       ctx.arc(k.x, k.y - 6, 38, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Unlinked color-coded filament plugs softly glimmer so early/mid mist stays readable
+    for (const asm of state.pyrometers || []) {
+      for (const node of asm.nodes || []) {
+        if (node.connected) continue;
+        const g = ctx.createRadialGradient(node.x, node.y, 1, node.x, node.y, 19);
+        g.addColorStop(0, node.color);
+        g.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.save();
+        ctx.globalAlpha = visibility * 0.6;
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, 19, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // Crevasse warning stakes emit faint red-amber safety markers through light fog
+    for (const stake of state.warningStakes || []) {
+      ctx.save();
+      ctx.globalAlpha = visibility * 0.68;
+      ctx.fillStyle = "rgba(255, 92, 77, 0.62)";
+      ctx.beginPath();
+      ctx.arc(stake.x, stake.y - 20, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
     ctx.restore();
