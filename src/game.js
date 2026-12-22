@@ -41,28 +41,54 @@
       };
     }
 
-    function selectLevel(levelNumber) {
+    function selectLevel(levelNumber, autoPlay = true) {
       if (!AlpineGame.levels) return false;
       if (levelNumber < 1 || levelNumber > state.unlockedLevel) return false;
       state.currentLevel = levelNumber;
+      state.showInstructions = false;
       resetRunState(state, true);
       entities.initWorldObjects(state);
       input.clear();
-      setPhase(state, PHASES.PLAYING);
+      if (autoPlay) {
+        setPhase(state, PHASES.PLAYING);
+      }
       return true;
+    }
+
+    function restartFromMenu() {
+      state.currentLevel = 1;
+      state.showInstructions = false;
+      resetRunState(state, false);
+      entities.initWorldObjects(state);
+      input.clear();
+      if (audio) audio.playInteractProp();
+      setPhase(state, PHASES.PLAYING);
+    }
+
+    function toggleInstructions() {
+      if (state.phase === PHASES.TITLE) {
+        state.showInstructions = !state.showInstructions;
+        if (audio) audio.playInteractProp();
+      }
     }
 
     function nextLevel() {
       if (!AlpineGame.levels) return resetRun();
       const target = state.currentLevel < AlpineGame.levels.COUNT ? state.currentLevel + 1 : 1;
       if (target <= state.unlockedLevel) {
-        return selectLevel(target);
+        return selectLevel(target, true);
       }
       return resetRun();
     }
 
     function handleStartOrConfirm() {
-      if (state.phase === PHASES.TITLE || state.phase === PHASES.PAUSED) {
+      if (state.phase === PHASES.TITLE) {
+        if (state.showInstructions) {
+          state.showInstructions = false;
+          return;
+        }
+        setPhase(state, PHASES.PLAYING);
+      } else if (state.phase === PHASES.PAUSED) {
         setPhase(state, PHASES.PLAYING);
       } else if (state.phase === PHASES.GAMEOVER) {
         resetRun();
@@ -77,7 +103,11 @@
       if (state.phase === PHASES.PLAYING) {
         entities.interactWithNearby(state);
       } else if (state.phase === PHASES.TITLE) {
-        setPhase(state, PHASES.PLAYING);
+        if (state.showInstructions) {
+          state.showInstructions = false;
+        } else {
+          setPhase(state, PHASES.PLAYING);
+        }
       } else if (state.phase === PHASES.GAMEOVER) {
         resetRun();
       } else if (state.phase === PHASES.VICTORY) {
@@ -85,21 +115,62 @@
       }
     }
 
+    function handleCanvasMove(event) {
+      if (state.phase !== PHASES.TITLE || !AlpineGame.menu) {
+        state.menuHover = null;
+        return;
+      }
+      const pt = toCanvasCoords(event);
+      if (!pt) {
+        state.menuHover = null;
+        return;
+      }
+      const hit = AlpineGame.menu.hitTestMenu(state, pt.x, pt.y, CONFIG.WIDTH, CONFIG.HEIGHT);
+      state.menuHover = hit && hit.id ? hit.id : null;
+    }
+
     function handleCanvasClick(event) {
       const pt = toCanvasCoords(event);
       if (state.phase === PHASES.TITLE) {
-        if (pt && AlpineGame.levels) {
-          const hit = AlpineGame.levels.hitTestTitleLevel(state, pt.x, pt.y, CONFIG.WIDTH, CONFIG.HEIGHT);
-          if (hit > 0) {
-            selectLevel(hit);
-            return;
+        if (pt && AlpineGame.menu) {
+          const hit = AlpineGame.menu.hitTestMenu(state, pt.x, pt.y, CONFIG.WIDTH, CONFIG.HEIGHT);
+          if (hit) {
+            if (hit.type === "play") {
+              if (audio) audio.playInteractProp();
+              setPhase(state, PHASES.PLAYING);
+              return;
+            }
+            if (hit.type === "instructions") {
+              state.showInstructions = true;
+              if (audio) audio.playInteractProp();
+              return;
+            }
+            if (hit.type === "close_instructions") {
+              state.showInstructions = false;
+              if (audio) audio.playInteractProp();
+              return;
+            }
+            if (hit.type === "restart") {
+              restartFromMenu();
+              return;
+            }
+            if (hit.type === "level") {
+              if (audio) audio.playInteractProp();
+              selectLevel(hit.level, false);
+              return;
+            }
+            if (hit.type === "locked_level") {
+              if (audio) audio.playConnectError();
+              return;
+            }
+            if (hit.type === "modal_body") {
+              return;
+            }
           }
-          if (hit < 0) {
-            if (audio) audio.playConnectError();
-            return;
-          }
+          // Ignore stray background clicks while instructions modal is open
+          if (state.showInstructions) return;
         }
-        setPhase(state, PHASES.PLAYING);
+        return;
       } else if (state.phase === PHASES.PAUSED) {
         setPhase(state, PHASES.PLAYING);
       } else if (state.phase === PHASES.GAMEOVER) {
@@ -116,6 +187,10 @@
     }
 
     function togglePause() {
+      if (state.phase === PHASES.TITLE && state.showInstructions) {
+        state.showInstructions = false;
+        return;
+      }
       if (state.phase === PHASES.PLAYING) {
         setPhase(state, PHASES.PAUSED);
         input.clear();
@@ -162,15 +237,17 @@
       onKilnAdjust: handleKilnAdjust,
       onStartOrConfirm: handleStartOrConfirm,
       onTogglePause: togglePause,
+      onToggleInstructions: toggleInstructions,
       onToggleHitboxes: toggleHitboxes,
       onToggleMute: toggleMute,
       onSelectLevel: (n) => {
         if (state.phase === PHASES.TITLE || state.phase === PHASES.VICTORY || state.phase === PHASES.GAMEOVER) {
-          selectLevel(n);
+          selectLevel(n, state.phase !== PHASES.TITLE);
         }
       },
       onReset: resetRun,
       onCanvasClick: handleCanvasClick,
+      onCanvasMove: handleCanvasMove,
     });
 
     function onResize() {
@@ -255,6 +332,8 @@
       togglePause,
       toggleMute,
       resetRun,
+      restartFromMenu,
+      toggleInstructions,
       selectLevel,
       nextLevel,
       interact: handleInteract,

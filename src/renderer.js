@@ -306,83 +306,10 @@
     }
 
     function drawTitleOverlay(state) {
-      const pulse = 0.55 + Math.sin(state.elapsed * 3.4) * 0.45;
-      ctx.save();
-
-      // Playful bold cartoon header framed in the upper sky
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.font = '900 54px "Segoe UI", system-ui, sans-serif';
-
-      // Crisp dark ink cartoon outline + offset drop shadow
-      ctx.fillStyle = "rgba(18, 44, 68, 0.55)";
-      ctx.fillText("ALPINE ICEFIELD", WIDTH / 2, 70);
-
-      ctx.lineWidth = 8;
-      ctx.lineJoin = "round";
-      ctx.strokeStyle = COLORS.ink;
-      ctx.strokeText("ALPINE ICEFIELD", WIDTH / 2, 65);
-
-      const titleGrad = ctx.createLinearGradient(0, 38, 0, 88);
-      titleGrad.addColorStop(0, "#ffffff");
-      titleGrad.addColorStop(1, "#bdeeff");
-      ctx.fillStyle = titleGrad;
-      ctx.fillText("ALPINE ICEFIELD", WIDTH / 2, 65);
-
-      // Interactive Level Selector strip (L1..L4 with locked/unlocked status)
-      if (AlpineGame.levels) {
-        const buttons = AlpineGame.levels.getTitleLevelButtons(WIDTH, HEIGHT);
-        for (const btn of buttons) {
-          const isUnlocked = btn.level <= state.unlockedLevel;
-          const isCurrent = btn.level === state.currentLevel;
-
-          ctx.fillStyle = isCurrent
-            ? "rgba(51, 217, 130, 0.9)"
-            : isUnlocked
-              ? "rgba(22, 50, 74, 0.88)"
-              : "rgba(18, 34, 48, 0.62)";
-          ctx.strokeStyle = isCurrent
-            ? "#ffffff"
-            : isUnlocked
-              ? "#78ebff"
-              : "rgba(180, 204, 224, 0.35)";
-          ctx.lineWidth = isCurrent ? 2.4 : 1.6;
-          ctx.beginPath();
-          ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 10);
-          ctx.fill();
-          ctx.stroke();
-
-          ctx.fillStyle = isCurrent ? COLORS.ink : isUnlocked ? "#f4fbff" : "rgba(188, 214, 232, 0.55)";
-          ctx.font = '800 12px "Segoe UI", system-ui, sans-serif';
-          ctx.fillText(isUnlocked ? btn.code : `🔒 ${btn.code}`, btn.x + btn.w / 2, btn.y + btn.h / 2 + 0.5);
-        }
+      if (AlpineGame.menu) {
+        AlpineGame.menu.drawMenuOverlay(ctx, state, drawCartoonPanel);
+        return;
       }
-
-      // Compact start prompt pill tucked near the bottom snowbank
-      const pillW = 338;
-      const pillH = 44;
-      const pillX = (WIDTH - pillW) / 2;
-      const pillY = HEIGHT - 58;
-
-      ctx.fillStyle = COLORS.uiShadow;
-      ctx.beginPath();
-      ctx.roundRect(pillX, pillY + 3, pillW, pillH, 22);
-      ctx.fill();
-
-      ctx.fillStyle = `rgba(22, 50, 74, ${0.8 + pulse * 0.12})`;
-      ctx.strokeStyle = `rgba(120, 235, 255, ${0.65 + pulse * 0.35})`;
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.roundRect(pillX, pillY, pillW, pillH, 22);
-      ctx.fill();
-      ctx.stroke();
-
-      const activeLvl = state.levelConfig || { code: "L1", name: "Frost Meadow" };
-      ctx.fillStyle = "#f6fcff";
-      ctx.font = '700 14.5px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(`Play ${activeLvl.code}: ${activeLvl.name} (SPACE / Click)`, WIDTH / 2, pillY + pillH / 2 + 1);
-
-      ctx.restore();
     }
 
     function drawPausedOverlay() {

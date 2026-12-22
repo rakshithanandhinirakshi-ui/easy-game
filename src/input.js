@@ -78,6 +78,8 @@
         }
       } else if (event.code === "Space" || event.code === "Enter") {
         handlers.onStartOrConfirm();
+      } else if (event.code === "KeyI" && handlers.onToggleInstructions) {
+        handlers.onToggleInstructions();
       } else if (event.code === "KeyP" || event.code === "Escape") {
         handlers.onTogglePause();
       } else if (event.code === "KeyC" && handlers.onToggleHitboxes) {
@@ -117,11 +119,18 @@
       }
     }
 
+    function onPointerMove(event) {
+      if (handlers.onCanvasMove) {
+        handlers.onCanvasMove(event);
+      }
+    }
+
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", clearAll);
     document.addEventListener("visibilitychange", onVisibilityChange);
     canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointermove", onPointerMove);
 
     return {
       getMoveVector() {
@@ -148,6 +157,7 @@
         window.removeEventListener("blur", clearAll);
         document.removeEventListener("visibilitychange", onVisibilityChange);
         canvas.removeEventListener("pointerdown", onPointerDown);
+        canvas.removeEventListener("pointermove", onPointerMove);
       },
     };
   };

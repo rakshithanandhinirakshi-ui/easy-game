@@ -23,6 +23,8 @@
       unlockedLevel,
       levelConfig: levels ? levels.getLevelConfig(currentLevel) : null,
       newlyUnlockedLevel: false,
+      showInstructions: false,
+      menuHover: null,
       elapsed: 0,
       runTime: 0,
       score: 0,
