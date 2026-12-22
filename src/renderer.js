@@ -44,166 +44,252 @@
       ctx.stroke();
     }
 
+    function getHudObjective(state, stats, kilnStats) {
+      if (stats.overheatCount > 0) {
+        return { text: "Cool overheating assembly!", tone: "#ff5c4d" };
+      }
+      if (kilnStats.high > 0 || kilnStats.low > 0) {
+        return { text: "Keep all kilns in SAFE range!", tone: "#ffd166" };
+      }
+      if (state.heldFilament) {
+        const asm = state.pyrometers.find((a) => a.id === state.heldFilament.assemblyId);
+        const fc = CONFIG.FILAMENT_COLORS[state.heldFilament.colorKey];
+        return {
+          text: `Plug ${fc.name} into ${asm ? asm.code : "?"}'s ${fc.name} socket`,
+          tone: fc.hex,
+        };
+      }
+      if (stats.calibrated < stats.totalAssemblies) {
+        return {
+          text: `Match filaments (${stats.connectedNodes}/${stats.totalNodes})`,
+          tone: "#78ebff",
+        };
+      }
+      return { text: "All pyrometers online! Stay safe!", tone: "#33d982" };
+    }
+
+    function drawMiniBar(x, y, w, h, ratio, fillColor) {
+      ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, h / 2);
+      ctx.fill();
+      if (ratio > 0) {
+        ctx.fillStyle = fillColor;
+        ctx.beginPath();
+        ctx.roundRect(x, y, Math.max(h, w * Math.min(1, ratio)), h, h / 2);
+        ctx.fill();
+      }
+    }
+
+    function drawDivider(x, y1, y2) {
+      ctx.strokeStyle = "rgba(216, 242, 255, 0.22)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x, y1);
+      ctx.lineTo(x, y2);
+      ctx.stroke();
+    }
+
     function drawHud(state) {
       ctx.save();
       const stats = pyrometers.getCalibrationStats(state);
-
-      // Top-left crystal score + pyrometer calibration + safe temp + core health card
-      drawCartoonPanel(22, 16, 408, 52, 14);
-
-      ctx.fillStyle = COLORS.uiMuted;
-      ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
-      ctx.textAlign = "left";
-      ctx.textBaseline = "top";
-      ctx.fillText("CRYSTALS", 36, 25);
-
-      ctx.fillStyle = COLORS.uiText;
-      ctx.font = '800 22px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(`${state.score}`, 36, 39);
-
-      ctx.fillStyle = COLORS.uiAccent;
-      ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(`x${state.crystalsCollected}`, 106, 45);
-
-      // Divider 1
-      ctx.strokeStyle = "rgba(216, 242, 255, 0.25)";
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(146, 26);
-      ctx.lineTo(146, 58);
-      ctx.stroke();
-
-      ctx.fillStyle = COLORS.uiMuted;
-      ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText("PYROMETERS", 160, 25);
-
-      ctx.fillStyle = stats.calibrated === stats.totalAssemblies ? "#ffd86b" : COLORS.uiText;
-      ctx.font = '800 20px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(`${stats.calibrated}/${stats.totalAssemblies}`, 160, 40);
-
-      ctx.fillStyle = COLORS.uiAccent;
-      ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(`${stats.connectedNodes}/${stats.totalNodes}`, 212, 45);
-
-      // Divider 2
-      ctx.strokeStyle = "rgba(216, 242, 255, 0.25)";
-      ctx.beginPath();
-      ctx.moveTo(260, 26);
-      ctx.lineTo(260, 58);
-      ctx.stroke();
-
-      ctx.fillStyle = COLORS.uiMuted;
-      ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText("TEMP OK", 274, 25);
-
-      ctx.fillStyle =
+      const kilnStats = kilns.getKilnStats(state);
+      const avgTemp =
+        state.pyrometers.length > 0
+          ? Math.round(
+              state.pyrometers.reduce((sum, asm) => sum + asm.temp, 0) / state.pyrometers.length
+            )
+          : 0;
+      const tempColor =
         stats.overheatCount > 0
           ? "#ff5c4d"
           : stats.safeCount === stats.totalAssemblies
             ? "#33d982"
             : "#69d4ff";
-      ctx.font = '800 20px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(`${stats.safeCount}/${stats.totalAssemblies}`, 274, 40);
-
-      // Divider 3
-      ctx.strokeStyle = "rgba(216, 242, 255, 0.25)";
-      ctx.beginPath();
-      ctx.moveTo(338, 26);
-      ctx.lineTo(338, 58);
-      ctx.stroke();
-
-      ctx.fillStyle = COLORS.uiMuted;
-      ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText("CORE HP", 352, 25);
-
-      ctx.fillStyle =
+      const coreColor =
         stats.minCoreHp < 32 ? "#ff4f42" : stats.minCoreHp < 65 ? "#ffcb47" : "#68f4ff";
-      ctx.font = '800 20px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(`${stats.minCoreHp}%`, 352, 40);
 
-      // Top-right timer, fog visibility level & controls card
-      drawCartoonPanel(WIDTH - 318, 16, 296, 52, 14);
+      // ────────────────────────────────────────────────────────────────────────
+      // TOP-LEFT: Progress, Score, Current Temperature & Core Health (20..424)
+      // ────────────────────────────────────────────────────────────────────────
+      drawCartoonPanel(20, 14, 404, 56, 14);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+
+      // Score
+      ctx.fillStyle = COLORS.uiMuted;
+      ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText("SCORE", 34, 22);
+      ctx.fillStyle = COLORS.uiText;
+      ctx.font = '800 20px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`${state.score}`, 34, 35);
+      ctx.fillStyle = COLORS.uiAccent;
+      ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`x${state.crystalsCollected}`, 86, 44);
+
+      drawDivider(120, 23, 60);
+
+      // Progress (Pyrometers & filaments)
+      ctx.fillStyle = COLORS.uiMuted;
+      ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText("PROGRESS", 132, 22);
+      ctx.fillStyle = stats.calibrated === stats.totalAssemblies ? "#ffd86b" : COLORS.uiText;
+      ctx.font = '800 17px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`${stats.calibrated}/${stats.totalAssemblies}`, 132, 34);
+      ctx.fillStyle = COLORS.uiAccent;
+      ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`${stats.connectedNodes}/${stats.totalNodes}`, 176, 40);
+      drawMiniBar(
+        132,
+        55,
+        82,
+        5,
+        stats.totalNodes > 0 ? stats.connectedNodes / stats.totalNodes : 0,
+        stats.calibrated === stats.totalAssemblies ? "#33d982" : "#78ebff"
+      );
+
+      drawDivider(226, 23, 60);
+
+      // Current Temperature
+      ctx.fillStyle = COLORS.uiMuted;
+      ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText("TEMP", 238, 22);
+      ctx.fillStyle = tempColor;
+      ctx.beginPath();
+      ctx.arc(243, 45, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = COLORS.uiText;
+      ctx.font = '800 18px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`${avgTemp}°C`, 252, 35);
+      ctx.fillStyle = tempColor;
+      ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`${stats.safeCount}/${stats.totalAssemblies} OK`, 238, 53);
+
+      drawDivider(318, 23, 60);
+
+      // Fragile Energy Core Health
+      ctx.fillStyle = COLORS.uiMuted;
+      ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText("CORE HP", 330, 22);
+      ctx.fillStyle = coreColor;
+      ctx.font = '800 18px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`${stats.minCoreHp}%`, 330, 34);
+      drawMiniBar(330, 55, 78, 5, stats.minCoreHp / 100, coreColor);
+
+      // ────────────────────────────────────────────────────────────────────────
+      // TOP-CENTER: Objective Indicator & A/B/C/D Checklist (446..834)
+      // ────────────────────────────────────────────────────────────────────────
+      const obj = getHudObjective(state, stats, kilnStats);
+      drawCartoonPanel(446, 14, 388, 56, 14);
 
       ctx.fillStyle = COLORS.uiMuted;
-      ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+      ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = "left";
-      ctx.fillText("TIME", WIDTH - 302, 25);
+      ctx.fillText("OBJECTIVE", 462, 22);
 
+      // A / B / C / D compact assembly checklist pills
+      state.pyrometers.forEach((asm, idx) => {
+        const px = 716 + idx * 27;
+        const py = 26;
+        const st = asm.thermalStatus || "cold";
+        const badgeFill = asm.calibrated
+          ? "#33d982"
+          : st === "overheat"
+            ? "#ff5c4d"
+            : "rgba(255, 255, 255, 0.14)";
+        ctx.fillStyle = badgeFill;
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(px, py - 7, 22, 16, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = asm.calibrated || st === "overheat" ? COLORS.ink : "#dceef8";
+        ctx.font = '900 9.5px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(asm.calibrated ? "✓" : asm.code, px + 11, py + 1.5);
+      });
+
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillStyle = obj.tone;
+      ctx.font = '700 13.5px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(obj.text, 462, 41);
+
+      // ────────────────────────────────────────────────────────────────────────
+      // TOP-RIGHT: Timer, Fog Visibility Meter & Quick Controls (856..1260)
+      // ────────────────────────────────────────────────────────────────────────
+      drawCartoonPanel(WIDTH - 424, 14, 404, 56, 14);
+
+      // Timer
+      ctx.fillStyle = COLORS.uiMuted;
+      ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText("TIME", WIDTH - 408, 22);
       const mins = Math.floor(state.runTime / 60);
       const secs = Math.floor(state.runTime % 60);
       const clock = `${mins}:${secs.toString().padStart(2, "0")}`;
-
       ctx.fillStyle = COLORS.uiText;
       ctx.font = '800 20px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(clock, WIDTH - 302, 40);
+      ctx.fillText(clock, WIDTH - 408, 36);
 
-      // Divider
-      ctx.strokeStyle = "rgba(216, 242, 255, 0.25)";
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(WIDTH - 246, 26);
-      ctx.lineTo(WIDTH - 246, 58);
-      ctx.stroke();
+      drawDivider(WIDTH - 332, 23, 60);
 
+      // Fog level & visibility bar
       const fog = state.fog || { label: "Clear", density: 0.06 };
       const fogVis = Math.max(0, Math.min(1, 1 - fog.density / CONFIG.FOG.maxDensity));
       const fogColor =
-        fog.density > 0.6
-          ? "#ff7566"
-          : fog.density > 0.35
-            ? "#ffd166"
-            : "#a8e6ff";
+        fog.density > 0.6 ? "#ff7566" : fog.density > 0.35 ? "#ffd166" : "#a8e6ff";
 
       ctx.fillStyle = COLORS.uiMuted;
-      ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText("FOG", WIDTH - 234, 24);
-
+      ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText("FOG", WIDTH - 320, 22);
       ctx.fillStyle = fogColor;
-      ctx.font = '800 12.5px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(`${fog.label}`, WIDTH - 234, 38);
+      ctx.font = '800 13.5px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(fog.label, WIDTH - 320, 35);
+      drawMiniBar(WIDTH - 320, 55, 102, 5, fogVis, fogColor);
 
-      // Compact live visibility bar showing fog closing in
-      ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
-      ctx.beginPath();
-      ctx.roundRect(WIDTH - 234, 55, 76, 4.5, 2.2);
-      ctx.fill();
-      ctx.fillStyle = fogColor;
-      ctx.beginPath();
-      ctx.roundRect(WIDTH - 234, 55, Math.max(4, 76 * fogVis), 4.5, 2.2);
-      ctx.fill();
+      drawDivider(WIDTH - 204, 23, 60);
 
+      // Compact key legend
       ctx.fillStyle = COLORS.uiMuted;
-      ctx.font = '600 10.5px "Segoe UI", system-ui, sans-serif';
-      ctx.textAlign = "right";
-      ctx.fillText("E · Q/F · P · R", WIDTH - 36, 44);
+      ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText("CONTROLS", WIDTH - 192, 22);
+      ctx.fillStyle = "#eaf6ff";
+      ctx.font = '700 10.5px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText("WASD/Arrows · E Interact", WIDTH - 192, 36);
+      ctx.fillStyle = COLORS.uiMuted;
+      ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText("Q/F Kilns · C Box · P · R", WIDTH - 192, 51);
 
-      // Compact top-center badge when player is carrying a colored filament plug
+      // Compact floating badge tucked right under Objective when carrying a filament
       if (state.heldFilament) {
         const fc = CONFIG.FILAMENT_COLORS[state.heldFilament.colorKey];
-        const bw = 186;
-        const bh = 36;
+        const bw = 176;
+        const bh = 32;
         const bx = (WIDTH - bw) / 2;
-        const by = 24;
-        drawCartoonPanel(bx, by, bw, bh, 18);
+        const by = 78;
+        drawCartoonPanel(bx, by, bw, bh, 16);
 
         ctx.fillStyle = fc.hex;
         ctx.strokeStyle = COLORS.ink;
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(bx + 22, by + bh / 2, 8.5, 0, Math.PI * 2);
+        ctx.arc(bx + 19, by + bh / 2, 8, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
         ctx.fillStyle = fc.key === "yellow" ? COLORS.ink : "#ffffff";
-        ctx.font = '900 9px "Segoe UI", system-ui, sans-serif';
+        ctx.font = '900 8.5px "Segoe UI", system-ui, sans-serif';
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(fc.code, bx + 22, by + bh / 2 + 0.5);
+        ctx.fillText(fc.code, bx + 19, by + bh / 2 + 0.5);
 
         ctx.fillStyle = COLORS.uiText;
         ctx.textAlign = "left";
-        ctx.font = '700 12.5px "Segoe UI", system-ui, sans-serif';
-        ctx.fillText(`Holding: ${fc.name}`, bx + 38, by + bh / 2 + 0.5);
+        ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
+        ctx.fillText(`Holding: ${fc.name}`, bx + 34, by + bh / 2 + 0.5);
       }
 
       ctx.restore();

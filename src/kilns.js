@@ -6,13 +6,15 @@
   const { WIDTH, HEIGHT, KILNS, COLORS } = CONFIG;
 
   function makeHudLayout() {
-    const cardW = 198;
-    const cardH = 44;
-    const gap = 12;
-    const totalW = cardW * 3 + gap * 2;
+    const summaryW = 104;
+    const cardW = 206;
+    const cardH = 46;
+    const gap = 10;
+    const totalW = summaryW + gap + cardW * 3 + gap * 2;
     const startX = (WIDTH - totalW) / 2;
-    const y = HEIGHT - 54;
-    return { cardW, cardH, gap, startX, y };
+    const cardsStartX = startX + summaryW + gap;
+    const y = HEIGHT - 56;
+    return { summaryW, summaryX: startX, cardW, cardH, gap, startX: cardsStartX, y };
   }
 
   function initKilns(state) {
@@ -439,7 +441,39 @@
 
   function drawKilnHudStrip(ctx, state) {
     if (state.phase !== "playing" && state.phase !== "paused") return;
+    const layout = makeHudLayout();
+    const stats = getKilnStats(state);
+    const sumColor = stats.allSafe ? "#33d982" : stats.high > 0 ? "#ff5c4d" : "#69d4ff";
+
     ctx.save();
+
+    // Left kiln-zone status summary chip
+    ctx.fillStyle = COLORS.uiShadow;
+    ctx.beginPath();
+    ctx.roundRect(layout.summaryX, layout.y + 3, layout.summaryW, layout.cardH, 12);
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(18, 44, 66, 0.9)";
+    ctx.strokeStyle = sumColor;
+    ctx.lineWidth = 1.9;
+    ctx.beginPath();
+    ctx.roundRect(layout.summaryX, layout.y, layout.summaryW, layout.cardH, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = COLORS.uiMuted;
+    ctx.font = '700 9.5px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("KILN ZONES", layout.summaryX + layout.summaryW / 2, layout.y + 15);
+
+    ctx.fillStyle = sumColor;
+    ctx.font = '800 13.5px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(
+      stats.allSafe ? `${stats.safe}/${stats.total} OK` : `${stats.safe}/${stats.total} SAFE`,
+      layout.summaryX + layout.summaryW / 2,
+      layout.y + 31
+    );
 
     for (const kiln of state.kilns) {
       const r = kiln.hudRect;
@@ -451,7 +485,7 @@
       ctx.roundRect(r.x, r.y + 3, r.w, r.h, 12);
       ctx.fill();
 
-      ctx.fillStyle = "rgba(18, 44, 66, 0.88)";
+      ctx.fillStyle = "rgba(18, 44, 66, 0.9)";
       ctx.strokeStyle = kiln.status === "safe" ? "rgba(51, 217, 130, 0.72)" : stColor;
       ctx.lineWidth = 1.9;
       ctx.beginPath();
@@ -459,26 +493,31 @@
       ctx.fill();
       ctx.stroke();
 
-      // Code dot & live temperature readout
+      // Code dot, live temperature & safe range tag
       ctx.fillStyle = stColor;
       ctx.beginPath();
-      ctx.arc(r.x + 14, r.y + 15, 4, 0, Math.PI * 2);
+      ctx.arc(r.x + 13, r.y + 15, 4, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = COLORS.uiText;
       ctx.font = '800 11px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      ctx.fillText(`${kiln.code} ${Math.round(kiln.temp)}°C`, r.x + 23, r.y + 15);
+      ctx.fillText(`${kiln.code} ${Math.round(kiln.temp)}°C`, r.x + 22, r.y + 15);
 
       ctx.fillStyle = stColor;
       ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(statusLabel(kiln.status), r.x + 94, r.y + 15);
+      ctx.fillText(statusLabel(kiln.status), r.x + 92, r.y + 15);
+
+      ctx.fillStyle = "rgba(188, 224, 245, 0.65)";
+      ctx.font = '600 8.5px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "right";
+      ctx.fillText(`${kiln.safeMin}–${kiln.safeMax}`, r.x + 136, r.y + 15);
 
       // Mini thermal bar with highlighted green SAFE range
       const bx = r.x + 12;
-      const by = r.y + 28;
-      const bw = 114;
+      const by = r.y + 29;
+      const bw = 124;
       const bh = 6;
       const span = KILNS.maxTemp - KILNS.minTemp;
       ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
@@ -497,7 +536,7 @@
 
       // Clickable HUD [-] Cool and [+] Heat controls
       const drawHudBtn = (btn, glyph, bg, border) => {
-        ctx.fillStyle = "rgba(12, 30, 48, 0.9)";
+        ctx.fillStyle = "rgba(12, 30, 48, 0.92)";
         ctx.strokeStyle = border;
         ctx.lineWidth = 1.6;
         ctx.beginPath();
