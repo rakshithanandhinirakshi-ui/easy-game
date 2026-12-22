@@ -63,6 +63,11 @@
       filamentBonus: 20,
       assemblyBonus: 40,
       feedbackDuration: 1.25,
+      trimStep: 6,
+      trimMin: -28,
+      trimMax: 28,
+      mismatchSpike: 14,
+      mismatchDecayRate: 8,
     }),
 
     FILAMENT_COLORS: Object.freeze({

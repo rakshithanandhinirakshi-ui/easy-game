@@ -48,43 +48,62 @@
       ctx.save();
       const stats = pyrometers.getCalibrationStats(state);
 
-      // Top-left crystal score + pyrometer calibration card
-      drawCartoonPanel(22, 16, 266, 52, 14);
+      // Top-left crystal score + pyrometer calibration + safe temperature summary card
+      drawCartoonPanel(22, 16, 336, 52, 14);
 
       ctx.fillStyle = COLORS.uiMuted;
       ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
-      ctx.fillText("CRYSTALS", 38, 25);
+      ctx.fillText("CRYSTALS", 36, 25);
 
       ctx.fillStyle = COLORS.uiText;
       ctx.font = '800 22px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(`${state.score}`, 38, 39);
+      ctx.fillText(`${state.score}`, 36, 39);
 
       ctx.fillStyle = COLORS.uiAccent;
       ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(`x${state.crystalsCollected}`, 114, 45);
+      ctx.fillText(`x${state.crystalsCollected}`, 106, 45);
 
-      // Divider
+      // Divider 1
       ctx.strokeStyle = "rgba(216, 242, 255, 0.25)";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(156, 26);
-      ctx.lineTo(156, 58);
+      ctx.moveTo(146, 26);
+      ctx.lineTo(146, 58);
       ctx.stroke();
 
       ctx.fillStyle = COLORS.uiMuted;
       ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText("PYROMETERS", 170, 25);
+      ctx.fillText("PYROMETERS", 160, 25);
 
       ctx.fillStyle = stats.calibrated === stats.totalAssemblies ? "#ffd86b" : COLORS.uiText;
       ctx.font = '800 20px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(`${stats.calibrated}/${stats.totalAssemblies}`, 170, 40);
+      ctx.fillText(`${stats.calibrated}/${stats.totalAssemblies}`, 160, 40);
 
       ctx.fillStyle = COLORS.uiAccent;
       ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
-      ctx.textAlign = "right";
-      ctx.fillText(`${stats.connectedNodes}/${stats.totalNodes}`, 274, 45);
+      ctx.fillText(`${stats.connectedNodes}/${stats.totalNodes}`, 212, 45);
+
+      // Divider 2
+      ctx.strokeStyle = "rgba(216, 242, 255, 0.25)";
+      ctx.beginPath();
+      ctx.moveTo(260, 26);
+      ctx.lineTo(260, 58);
+      ctx.stroke();
+
+      ctx.fillStyle = COLORS.uiMuted;
+      ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText("TEMP OK", 274, 25);
+
+      ctx.fillStyle =
+        stats.overheatCount > 0
+          ? "#ff5c4d"
+          : stats.safeCount === stats.totalAssemblies
+            ? "#33d982"
+            : "#69d4ff";
+      ctx.font = '800 20px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`${stats.safeCount}/${stats.totalAssemblies}`, 274, 40);
 
       // Top-right timer & controls card
       drawCartoonPanel(WIDTH - 252, 16, 230, 52, 14);

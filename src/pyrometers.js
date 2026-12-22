@@ -65,7 +65,7 @@
     const eNorthBounds = hazards.getCrevasseBoundsAtY(state.crevasses[1], ne.cy);
     const eSouthBounds = hazards.getCrevasseBoundsAtY(state.crevasses[1], se.cy);
 
-    // 4 visually distinct pyrometer assemblies using Red, Blue, Green, and Yellow filaments
+    // 4 visually distinct pyrometer assemblies with thermal regulation & safe bands
     const assemblies = [
       {
         id: "nw_pyro",
@@ -81,9 +81,18 @@
         accentColor: "#ffd13b",
         trimColor: "#fff0b5",
         calibrated: false,
-        temp: 24,
-        targetTemp: 24,
+        baseTemp: 18,
+        safeMin: 65,
+        safeMax: 90,
+        temp: 18,
+        targetTemp: 18,
+        trimOffset: 0,
+        spikeOffset: 0,
+        trend: 0,
+        thermalStatus: "cold",
+        mode: "AUTO",
         bounce: 0,
+        steamTimer: 0,
         colors: ["red", "yellow", "green"],
         nodes: [
           makeNode("nw_pyro", "nw_red", "red", wNorthBounds.right + 32, nw.cy + 36),
@@ -105,9 +114,18 @@
         accentColor: "#3d98ff",
         trimColor: "#cce4ff",
         calibrated: false,
-        temp: 18,
-        targetTemp: 18,
+        baseTemp: 12,
+        safeMin: 55,
+        safeMax: 80,
+        temp: 12,
+        targetTemp: 12,
+        trimOffset: 0,
+        spikeOffset: 0,
+        trend: 0,
+        thermalStatus: "cold",
+        mode: "AUTO",
         bounce: 0,
+        steamTimer: 0,
         colors: ["blue", "green", "yellow"],
         nodes: [
           makeNode("sw_pyro", "sw_blue", "blue", wSouthBounds.right + 32, sw.cy - 32),
@@ -129,9 +147,18 @@
         accentColor: "#ff544a",
         trimColor: "#ffd4d1",
         calibrated: false,
-        temp: 22,
-        targetTemp: 22,
+        baseTemp: 15,
+        safeMin: 70,
+        safeMax: 95,
+        temp: 15,
+        targetTemp: 15,
+        trimOffset: 0,
+        spikeOffset: 0,
+        trend: 0,
+        thermalStatus: "cold",
+        mode: "AUTO",
         bounce: 0,
+        steamTimer: 0,
         colors: ["red", "blue", "green", "yellow"],
         nodes: [
           makeNode("ne_pyro", "ne_red", "red", eNorthBounds.left - 32, ne.cy + 36),
@@ -154,9 +181,18 @@
         accentColor: "#33d982",
         trimColor: "#ccffe3",
         calibrated: false,
-        temp: 26,
-        targetTemp: 26,
+        baseTemp: 20,
+        safeMin: 60,
+        safeMax: 88,
+        temp: 20,
+        targetTemp: 20,
+        trimOffset: 0,
+        spikeOffset: 0,
+        trend: 0,
+        thermalStatus: "cold",
+        mode: "AUTO",
         bounce: 0,
+        steamTimer: 0,
         colors: ["yellow", "blue", "red", "green"],
         nodes: [
           makeNode("se_pyro", "se_yellow", "yellow", eSouthBounds.left - 32, se.cy - 34),
@@ -169,6 +205,10 @@
 
     for (const asm of assemblies) {
       asm.sockets = makeSockets(asm, asm.colors);
+      asm.controls = {
+        cool: { x: asm.x - 28, y: asm.y - 6, radius: 7.5 },
+        heat: { x: asm.x + 28, y: asm.y - 6, radius: 7.5 },
+      };
     }
 
     state.pyrometers = assemblies;
@@ -190,12 +230,32 @@
     return cols;
   }
 
+  function getThermalStatus(asm) {
+    if (asm.temp < asm.safeMin) return "cold";
+    if (asm.temp > asm.safeMax) return "overheat";
+    return "safe";
+  }
+
+  function computeTargetTemp(asm) {
+    const count = asm.sockets.filter((s) => s.connected).length;
+    const total = asm.sockets.length;
+    const ratio = total > 0 ? count / total : 0;
+    const safeMid = (asm.safeMin + asm.safeMax) / 2;
+    const raw = asm.baseTemp + ratio * (safeMid - asm.baseTemp) + asm.trimOffset + asm.spikeOffset;
+    return Math.round(Math.max(0, Math.min(125, raw)));
+  }
+
   function getCalibrationStats(state) {
     let calibrated = 0;
+    let safeCount = 0;
+    let overheatCount = 0;
     let totalNodes = 0;
     let connectedNodes = 0;
     for (const asm of state.pyrometers) {
       if (asm.calibrated) calibrated += 1;
+      const st = getThermalStatus(asm);
+      if (st === "safe") safeCount += 1;
+      else if (st === "overheat") overheatCount += 1;
       for (const sock of asm.sockets) {
         totalNodes += 1;
         if (sock.connected) connectedNodes += 1;
@@ -203,6 +263,8 @@
     }
     return {
       calibrated,
+      safeCount,
+      overheatCount,
       totalAssemblies: state.pyrometers.length,
       connectedNodes,
       totalNodes,
@@ -272,6 +334,15 @@
 
   function findComponentAtPoint(state, x, y) {
     for (const asm of state.pyrometers) {
+      // Check crisp [-] Cool / [+] Heat regulator knob buttons first
+      if (asm.controls) {
+        if (Math.hypot(x - asm.controls.cool.x, y - asm.controls.cool.y) <= asm.controls.cool.radius + 5) {
+          return { kind: "control_cool", assembly: asm, node: null, socket: null };
+        }
+        if (Math.hypot(x - asm.controls.heat.x, y - asm.controls.heat.y) <= asm.controls.heat.radius + 5) {
+          return { kind: "control_heat", assembly: asm, node: null, socket: null };
+        }
+      }
       for (const sock of asm.sockets) {
         if (Math.hypot(x - sock.x, y - sock.y) <= sock.radius + 7) {
           return { kind: "socket", assembly: asm, node: null, socket: sock };
@@ -307,7 +378,7 @@
   function refreshAssemblyStatus(state, asm, emitBurst, showMessage) {
     const count = asm.sockets.filter((s) => s.connected).length;
     const total = asm.sockets.length;
-    asm.targetTemp = Math.round(18 + (count / total) * 82);
+    asm.targetTemp = computeTargetTemp(asm);
     const wasCalibrated = asm.calibrated;
     asm.calibrated = count === total;
 
@@ -316,8 +387,12 @@
       if (state.score > state.bestScore) state.bestScore = state.score;
       asm.bounce = 1;
       emitBurst(state, asm.x, asm.y - 12, 16, asm.accentColor, 48, 150);
-      emitBurst(state, asm.x, asm.y - 12, 8, "#ffffff", 30, 100);
-      showMessage(state, { x: asm.x, y: asm.y - 14 }, `✓ ${asm.name} CALIBRATED! +${PYROMETERS.assemblyBonus}`);
+      emitBurst(state, asm.x, asm.y - 12, 8, "#33d982", 30, 100);
+      showMessage(
+        state,
+        { x: asm.x, y: asm.y - 18 },
+        `✓ ${asm.name} CALIBRATED! (${asm.targetTemp}°C SAFE) +${PYROMETERS.assemblyBonus}`
+      );
       return true;
     }
     return false;
@@ -362,7 +437,11 @@
       const justCalibrated = refreshAssemblyStatus(state, asm, emitBurst, showMessage);
       if (!justCalibrated) {
         const linked = asm.sockets.filter((s) => s.connected).length;
-        showMessage(state, { x: socket.x, y: socket.y }, `✓ ${srcColor.name} matched! (${linked}/${asm.sockets.length})`);
+        showMessage(
+          state,
+          { x: socket.x, y: socket.y },
+          `✓ ${srcColor.name} matched! (${linked}/${asm.sockets.length} · → ${asm.targetTemp}°C)`
+        );
       }
 
       state.player.squashX = 1.12;
@@ -370,18 +449,21 @@
       return { interacted: true, kind: "connect", matched: true, colorKey: sourceNode.colorKey, socketId: socket.id, nodeId: sourceNode.id };
     }
 
-    // INCORRECT COMBINATION — strictly blocked with visual highlight & feedback!
+    // INCORRECT COMBINATION — blocked AND triggers a visible thermal spike!
     socket.shake = 1;
     socket.feedback = "incorrect";
     socket.feedbackTimer = PYROMETERS.feedbackDuration;
     sourceNode.shake = 1;
-    asm.bounce = 0.35;
+    asm.bounce = 0.4;
+    asm.spikeOffset = Math.min(34, asm.spikeOffset + PYROMETERS.mismatchSpike);
+    asm.targetTemp = computeTargetTemp(asm);
+    asm.temp = Math.min(125, asm.temp + PYROMETERS.mismatchSpike * 0.65);
     state.screenShake = Math.max(state.screenShake, 3.2);
 
     const reasonText =
       sourceNode.assemblyId !== socket.assemblyId
-        ? `✕ Wrong bridge! Use ${sourceAsm.code} for ${srcColor.name}`
-        : `✕ Mismatch! ${srcColor.name} ≠ ${dstColor.name}`;
+        ? `✕ Wrong bridge! Use ${sourceAsm.code} for ${srcColor.name} (+${PYROMETERS.mismatchSpike}°C spike)`
+        : `✕ Mismatch! ${srcColor.name} ≠ ${dstColor.name} (+${PYROMETERS.mismatchSpike}°C spike)`;
 
     emitBurst(state, socket.x, socket.y, 10, "#ff544a", 30, 100);
     setFeedback(state, "incorrect", sourceNode.x, sourceNode.y, socket.x, socket.y, srcColor.hex, reasonText);
@@ -399,10 +481,37 @@
     };
   }
 
+  function adjustThermalControl(state, asm, delta, helpers) {
+    const { emitBurst, showMessage } = helpers;
+    asm.bounce = 0.65;
+    asm.trimOffset = Math.max(PYROMETERS.trimMin, Math.min(PYROMETERS.trimMax, asm.trimOffset + delta));
+    if (delta < 0 && asm.spikeOffset > 0) {
+      asm.spikeOffset = Math.max(0, asm.spikeOffset + delta * 1.1);
+    }
+    asm.targetTemp = computeTargetTemp(asm);
+    asm.mode = delta < 0 ? "COOL" : "HEAT";
+    const statusLabel = asm.targetTemp < asm.safeMin ? "COLD" : asm.targetTemp > asm.safeMax ? "OVERHEAT" : "SAFE";
+    emitBurst(state, asm.x, asm.y - 16, 8, delta < 0 ? "#85e8ff" : "#ffae5c", 22, 74);
+    showMessage(
+      state,
+      { x: asm.x, y: asm.y - 18 },
+      `${asm.name} ${delta < 0 ? "VENT" : "BOOST"} → ${asm.targetTemp}°C (${statusLabel})`
+    );
+    return { interacted: true, kind: delta < 0 ? "cool" : "heat", assemblyId: asm.id, targetTemp: asm.targetTemp, status: statusLabel };
+  }
+
   function interactWithComponent(state, target, helpers) {
     if (!target) return { interacted: false };
     const { emitBurst, showMessage } = helpers;
     const asm = target.assembly;
+
+    if (target.kind === "control_cool") {
+      return adjustThermalControl(state, asm, -PYROMETERS.trimStep, helpers);
+    }
+
+    if (target.kind === "control_heat") {
+      return adjustThermalControl(state, asm, PYROMETERS.trimStep, helpers);
+    }
 
     if (target.kind === "node") {
       const node = target.node;
@@ -454,9 +563,8 @@
       return attemptConnection(state, state.heldFilament, asm, sock, helpers);
     }
 
-    // Interacting directly with the pyrometer assembly console
+    // Interacting directly with the pyrometer assembly console operates its live regulator
     if (state.heldFilament) {
-      // Find matching open socket first; otherwise test against the first open socket so mismatch feedback fires clearly
       const exactMatch = asm.sockets.find(
         (s) => !s.connected && s.colorKey === state.heldFilament.colorKey
       );
@@ -467,28 +575,75 @@
       }
     }
 
+    const st = getThermalStatus(asm);
+    if (st === "overheat" || asm.spikeOffset > 2) {
+      asm.spikeOffset = Math.max(0, asm.spikeOffset - 16);
+      return adjustThermalControl(state, asm, -PYROMETERS.trimStep, helpers);
+    }
+    if (st === "cold") {
+      const res = adjustThermalControl(state, asm, PYROMETERS.trimStep, helpers);
+      const missing = asm.sockets
+        .filter((s) => !s.connected)
+        .map((s) => FILAMENT_COLORS[s.colorKey].code)
+        .join("/");
+      if (missing) {
+        showMessage(
+          state,
+          { x: asm.x, y: asm.y - 18 },
+          `${asm.name} BOOST → ${res.targetTemp}°C · Need [${missing}]`
+        );
+      }
+      return res;
+    }
+
+    // In SAFE band: pulse & toggle balanced AUTO regulator
+    asm.mode = "AUTO";
     asm.bounce = 1;
     state.player.squashX = 1.08;
     state.player.squashY = 0.92;
     const connectedCount = asm.sockets.filter((s) => s.connected).length;
-    if (asm.calibrated) {
-      emitBurst(state, asm.x, asm.y - 12, 12, asm.accentColor, 40, 125);
-      showMessage(state, { x: asm.x, y: asm.y - 12 }, `✓ ${asm.name}: 100% online (${asm.targetTemp}°C)`);
-    } else {
-      const missing = asm.sockets
-        .filter((s) => !s.connected)
-        .map((s) => FILAMENT_COLORS[s.colorKey].name)
-        .join(", ");
-      emitBurst(state, asm.x, asm.y - 12, 8, asm.accentColor, 24, 80);
-      showMessage(state, { x: asm.x, y: asm.y - 12 }, `${asm.name} (${connectedCount}/${asm.sockets.length}) · Need: ${missing}`);
-    }
-    return { interacted: true, kind: "assembly", assemblyId: asm.id, connectedCount, calibrated: asm.calibrated };
+    emitBurst(state, asm.x, asm.y - 12, 10, "#33d982", 34, 105);
+    showMessage(
+      state,
+      { x: asm.x, y: asm.y - 18 },
+      `✓ ${asm.name}: ${Math.round(asm.temp)}°C SAFE (${asm.safeMin}–${asm.safeMax}°C · ${connectedCount}/${asm.sockets.length})`
+    );
+    return { interacted: true, kind: "assembly", assemblyId: asm.id, connectedCount, calibrated: asm.calibrated, status: st };
   }
 
   function updatePyrometers(state, dt) {
     for (const asm of state.pyrometers) {
       asm.bounce = Math.max(0, asm.bounce - dt * 4);
-      asm.temp += (asm.targetTemp - asm.temp) * Math.min(1, dt * 4);
+
+      // Decay mismatch heat spikes gradually back toward regulated target
+      if (asm.spikeOffset > 0) {
+        asm.spikeOffset = Math.max(0, asm.spikeOffset - PYROMETERS.mismatchDecayRate * dt);
+      }
+
+      const prevTemp = asm.temp;
+      asm.targetTemp = computeTargetTemp(asm);
+      asm.temp += (asm.targetTemp - asm.temp) * Math.min(1, dt * 3.8);
+      const diff = asm.temp - prevTemp;
+      asm.trend = Math.abs(diff) < 0.04 ? 0 : diff > 0 ? 1 : -1;
+      asm.thermalStatus = getThermalStatus(asm);
+
+      // Subtle rising steam / spark wisps when overheating
+      if (asm.thermalStatus === "overheat") {
+        asm.steamTimer -= dt;
+        if (asm.steamTimer <= 0) {
+          asm.steamTimer = 0.22;
+          state.particles.push({
+            x: asm.x + (Math.random() - 0.5) * 14,
+            y: asm.y - 30,
+            vx: (Math.random() - 0.5) * 18,
+            vy: -24 - Math.random() * 20,
+            size: 3 + Math.random() * 2.5,
+            life: 0.45,
+            maxLife: 0.45,
+            color: Math.random() > 0.35 ? "#ff7d66" : "#fff0db",
+          });
+        }
+      }
 
       for (const node of asm.nodes) {
         node.pulse = Math.max(0, node.pulse - dt * 3);
@@ -930,7 +1085,100 @@
     ctx.textBaseline = "middle";
     ctx.fillText(`${asm.code} ${connectedCount}/${asm.sockets.length}`, 0, 14.8);
 
+    // Live temperature readout pill & horizontal SAFE zone meter above the assembly
+    const st = getThermalStatus(asm);
+    const statusColor = st === "safe" ? "#33d982" : st === "overheat" ? "#ff5c4d" : "#69d4ff";
+    const statusLabel = st === "safe" ? "SAFE" : st === "overheat" ? "HOT!" : "COLD";
+    const trendArrow = asm.trend > 0 ? "▲" : asm.trend < 0 ? "▼" : "●";
+    const pulse = st === "overheat" ? 0.65 + Math.sin(state.elapsed * 12) * 0.35 : 1;
+
+    ctx.save();
+    ctx.translate(0, -56);
+
+    ctx.fillStyle = "rgba(16, 38, 58, 0.92)";
+    ctx.strokeStyle = statusColor;
+    ctx.globalAlpha = pulse;
+    ctx.lineWidth = 1.9;
+    ctx.beginPath();
+    ctx.roundRect(-37, -14, 74, 24, 7);
+    ctx.fill();
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // Status indicator dot
+    ctx.fillStyle = statusColor;
+    ctx.beginPath();
+    ctx.arc(-28, -5, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Live integer temperature reading + trend arrow
+    ctx.fillStyle = "#f6fcff";
+    ctx.font = '800 10.5px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = "left";
+    ctx.fillText(`${Math.round(asm.temp)}°C`, -21, -4.5);
+
+    ctx.fillStyle = statusColor;
+    ctx.font = '900 8px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = "right";
+    ctx.fillText(st === "safe" ? "OK" : trendArrow, 32, -4.5);
+
+    // Mini thermal bar showing highlighted GREEN safe operating band
+    const barX = -31;
+    const barY = 3.5;
+    const barW = 62;
+    const barH = 4;
+    const maxScale = 120;
+
+    ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, barW, barH, 2);
+    ctx.fill();
+
+    // Green safe zone bracket
+    const safeX = barX + (asm.safeMin / maxScale) * barW;
+    const safeW = ((asm.safeMax - asm.safeMin) / maxScale) * barW;
+    ctx.fillStyle = "rgba(51, 217, 130, 0.45)";
+    ctx.fillRect(safeX, barY, safeW, barH);
+
+    // Current live temperature marker needle on the bar
+    const needleX = barX + Math.min(1, Math.max(0, asm.temp / maxScale)) * barW;
+    ctx.fillStyle = statusColor;
+    ctx.fillRect(needleX - 1.5, barY - 1.5, 3, barH + 3);
+
+    // Tiny subtle tag label when hovering/calibrating
+    if (st !== "safe" || isTargeted) {
+      ctx.fillStyle = statusColor;
+      ctx.font = '800 7.5px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.fillText(statusLabel, 0, -19.5);
+    }
+
     ctx.restore();
+
+    ctx.restore();
+
+    // Flanking clickable [-] Cool and [+] Heat regulator control knobs
+    if (asm.controls && state.phase === "playing") {
+      const drawKnob = (pt, glyph, bg, border) => {
+        ctx.save();
+        ctx.translate(pt.x, pt.y + bounceY * 0.4);
+        ctx.fillStyle = "rgba(18, 42, 64, 0.88)";
+        ctx.strokeStyle = border;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, pt.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = bg;
+        ctx.font = '900 11px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(glyph, 0, 0.5);
+        ctx.restore();
+      };
+      drawKnob(asm.controls.cool, "−", "#85e8ff", "#49c9f0");
+      drawKnob(asm.controls.heat, "+", "#ffd170", "#ff924d");
+    }
 
     // Draw this assembly's color-coded sockets directly in world space below the plate
     for (const sock of asm.sockets) {
@@ -998,9 +1246,11 @@
   AlpineGame.pyrometers = {
     initPyrometers,
     getPyrometerColliders,
+    getThermalStatus,
     getCalibrationStats,
     findNearestComponent,
     findComponentAtPoint,
+    adjustThermalControl,
     interactWithComponent,
     updatePyrometers,
     drawFilamentLinks,
