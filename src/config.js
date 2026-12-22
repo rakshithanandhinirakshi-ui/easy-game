@@ -1,0 +1,149 @@
+(function () {
+  "use strict";
+
+  const AlpineGame = (window.AlpineGame = window.AlpineGame || {});
+
+  AlpineGame.CONFIG = Object.freeze({
+    // Logical 16:9 canvas dimensions (scaled crisply for HiDPI displays)
+    WIDTH: 1280,
+    HEIGHT: 720,
+
+    // Single-screen timing bounds
+    FIXED_STEP: 1 / 60,
+    MAX_DT: 0.05,
+
+    // Playable frozen alpine basin (rounded-rectangle inside snowbanks & cliffs)
+    ICEFIELD: Object.freeze({
+      x: 112,
+      y: 264,
+      width: 1056,
+      height: 392,
+      cornerRadius: 88,
+      horizonY: 238,
+    }),
+
+    // Player glide physics on alpine ice
+    PLAYER: Object.freeze({
+      radius: 18,
+      acceleration: 680,
+      maxSpeed: 310,
+      iceFriction: 1.55,
+      bounceDamping: 0.42,
+      spawnX: 640,
+      spawnY: 468,
+      invulnDuration: 0.9,
+    }),
+
+    // Gameplay loop values
+    CRYSTALS: Object.freeze({
+      initialCount: 5,
+      radius: 14,
+      points: 10,
+    }),
+
+    SNOW: Object.freeze({
+      flakeCount: 135,
+      windBase: -28,
+      windGust: 20,
+    }),
+
+    // Vibrant 2D cartoon winter alpine palette with crisp slate ink outlines
+    COLORS: Object.freeze({
+      ink: "#223f59",
+      inkSoft: "rgba(34, 63, 89, 0.42)",
+
+      // Luminous winter sky transitioning to warm peach-cream horizon
+      skyTop: "#2f6ea4",
+      skyMid: "#62a9d6",
+      skyLow: "#b8e3f4",
+      skyHorizon: "#fbe6d4",
+      sunCore: "#fff9e6",
+      sunGlow: "#ffe2a6",
+
+      // Distant atmospheric cartoon peaks
+      farMountainLight: "#cfe1f2",
+      farMountainShade: "#8fb0d1",
+      midMountainLight: "#e8f3fb",
+      midMountainShade: "#6f9bc4",
+      heroMountainLight: "#f7fbff",
+      heroMountainShade: "#5884ad",
+      heroMountainDeep: "#3d668c",
+      mountainMist: "rgba(218, 238, 250, 0.52)",
+
+      // Sweeping glacier & faceted ice cliffs
+      glacierLight: "#d8f6ff",
+      glacierMid: "#7bd3f0",
+      glacierDeep: "#3c97c4",
+      cliffTop: "#eefaff",
+      cliffLight: "#8fe0f7",
+      cliffMid: "#4ea8d4",
+      cliffDark: "#2d6d99",
+      cliffDeep: "#214f73",
+
+      // Fluffy cartoon snowbanks
+      snowHighlight: "#ffffff",
+      snowTop: "#f1f8fd",
+      snowMid: "#d4e8f7",
+      snowShadow: "#9dc0de",
+      bankLip: "#7aa5c9",
+
+      // Cozy pine trees
+      pineDark: "#1d4f5c",
+      pineMid: "#2c717d",
+      pineLight: "#3f8d96",
+      pineSnow: "#f5fbff",
+      trunk: "#5c4334",
+
+      // Warm lantern accent contrasting the cool ice
+      lanternWood: "#6c4832",
+      lanternGold: "#ffd86b",
+      lanternCore: "#fff8d6",
+
+      // Frozen glacial lake surface
+      iceDeep: "#5aa9d1",
+      iceMid: "#8ad0ea",
+      iceBright: "#c8eefb",
+      iceGloss: "rgba(255, 255, 255, 0.38)",
+      iceCrack: "rgba(240, 251, 255, 0.72)",
+      iceCrackDeep: "rgba(35, 92, 130, 0.38)",
+
+      // Obstacles & characters
+      rockLight: "#98bad1",
+      rockMid: "#6c8ea8",
+      rockDark: "#456580",
+
+      playerSuit: "#ee5a45",
+      playerSuitShade: "#c43f31",
+      playerTrim: "#fffaf0",
+      playerScarf: "#ffcb4c",
+      playerDark: "#20394f",
+      playerBlush: "#ff9b8f",
+
+      crystalCore: "#f0feff",
+      crystalLight: "#78efff",
+      crystalBody: "#2ec4e8",
+      crystalDeep: "#147aa8",
+
+      // Cartoon rounded UI framing
+      uiPanel: "rgba(22, 50, 74, 0.84)",
+      uiPanelTop: "rgba(56, 102, 136, 0.42)",
+      uiBorder: "#d8f2ff",
+      uiShadow: "rgba(12, 30, 48, 0.48)",
+      uiText: "#f6fcff",
+      uiMuted: "#bce0f5",
+      uiAccent: "#78ebff",
+    }),
+  });
+
+  // Deterministic PRNG (Mulberry32) so procedural cartoon scenery stays consistent
+  AlpineGame.createRng = function createRng(seed) {
+    let a = seed >>> 0;
+    return function next() {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  };
+})();
