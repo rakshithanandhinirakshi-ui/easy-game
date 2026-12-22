@@ -141,6 +141,345 @@
         phase: i * 0.9,
       };
     });
+
+    // Unstable snow cornices perched along the northern mountain cliff edge
+    state.cornices = [
+      {
+        id: "cornice_west",
+        x: 266,
+        ledgeY: ICEFIELD.y + 2,
+        targetY: ICEFIELD.y + 56,
+        width: 82,
+        impactRx: 44,
+        impactRy: 24,
+        phase: "intact",
+        timer: 4.5,
+        dropProgress: 0,
+      },
+      {
+        id: "cornice_cwest",
+        x: 522,
+        ledgeY: ICEFIELD.y + 2,
+        targetY: ICEFIELD.y + 58,
+        width: 78,
+        impactRx: 42,
+        impactRy: 22,
+        phase: "intact",
+        timer: 7.2,
+        dropProgress: 0,
+      },
+      {
+        id: "cornice_ceast",
+        x: 758,
+        ledgeY: ICEFIELD.y + 2,
+        targetY: ICEFIELD.y + 58,
+        width: 78,
+        impactRx: 42,
+        impactRy: 22,
+        phase: "intact",
+        timer: 9.8,
+        dropProgress: 0,
+      },
+      {
+        id: "cornice_east",
+        x: 1012,
+        ledgeY: ICEFIELD.y + 2,
+        targetY: ICEFIELD.y + 56,
+        width: 84,
+        impactRx: 44,
+        impactRy: 24,
+        phase: "intact",
+        timer: 6.0,
+        dropProgress: 0,
+      },
+    ];
+
+    // Glossy sliding mirror-ice patches with directional drift across the 3 platforms
+    state.icePatches = [
+      {
+        id: "slide_west",
+        x: 278,
+        y: 424,
+        rx: 56,
+        ry: 28,
+        angle: 0.14,
+        slideDirX: 0.78,
+        slideDirY: 0.62,
+      },
+      {
+        id: "slide_center_north",
+        x: 640,
+        y: 382,
+        rx: 68,
+        ry: 28,
+        angle: -0.06,
+        slideDirX: -0.92,
+        slideDirY: 0.39,
+      },
+      {
+        id: "slide_center_south",
+        x: 640,
+        y: 536,
+        rx: 74,
+        ry: 30,
+        angle: 0.08,
+        slideDirX: 0.9,
+        slideDirY: -0.44,
+      },
+      {
+        id: "slide_east",
+        x: 1002,
+        y: 424,
+        rx: 58,
+        ry: 28,
+        angle: -0.14,
+        slideDirX: -0.78,
+        slideDirY: 0.62,
+      },
+    ];
+
+    state.fallingSnow = [];
+    state.slushZones = [];
+    state.snowDropTimer = 2.6;
+  }
+
+  function isPointInEllipse(x, y, cx, cy, rx, ry, angle = 0) {
+    const dx = x - cx;
+    const dy = y - cy;
+    const cos = Math.cos(-angle);
+    const sin = Math.sin(-angle);
+    const lx = dx * cos - dy * sin;
+    const ly = dx * sin + dy * cos;
+    return (lx * lx) / (rx * rx) + (ly * ly) / (ry * ry) <= 1;
+  }
+
+  function getSurfaceModifiers(state, x, y) {
+    let onIcePatch = false;
+    let slideX = 0;
+    let slideY = 0;
+    let inSlush = false;
+
+    for (const patch of state.icePatches || []) {
+      if (isPointInEllipse(x, y, patch.x, patch.y, patch.rx, patch.ry, patch.angle)) {
+        onIcePatch = true;
+        slideX += patch.slideDirX;
+        slideY += patch.slideDirY;
+      }
+    }
+
+    for (const slush of state.slushZones || []) {
+      if (isPointInEllipse(x, y, slush.x, slush.y, slush.rx, slush.ry, 0)) {
+        inSlush = true;
+      }
+    }
+
+    const sLen = Math.hypot(slideX, slideY);
+    if (sLen > 1) {
+      slideX /= sLen;
+      slideY /= sLen;
+    }
+
+    return { onIcePatch, inSlush, slideX, slideY };
+  }
+
+  function spawnFallingSnowDrop(state) {
+    // Pick a safe platform zone away from crevasse voids so snow drops challenge movement fairly
+    const zones = [
+      { minX: 165, maxX: 335, minY: 325, maxY: 600 },
+      { minX: 485, maxX: 795, minY: 320, maxY: 600 },
+      { minX: 945, maxX: 1115, minY: 325, maxY: 600 },
+    ];
+    let x = state.player.x;
+    let y = state.player.y;
+
+    if (Math.random() < 0.55) {
+      // Gently bias near player's current platform so drops stay relevant
+      x = state.player.x + (Math.random() - 0.5) * 140;
+      y = state.player.y + (Math.random() - 0.5) * 90;
+      x = Math.max(ICEFIELD.x + 60, Math.min(ICEFIELD.x + ICEFIELD.width - 60, x));
+      y = Math.max(ICEFIELD.y + 62, Math.min(ICEFIELD.y + ICEFIELD.height - 48, y));
+      if (isNearCrevasse(state, x, y, 22)) {
+        const z = zones[Math.floor(Math.random() * zones.length)];
+        x = z.minX + Math.random() * (z.maxX - z.minX);
+        y = z.minY + Math.random() * (z.maxY - z.minY);
+      }
+    } else {
+      const z = zones[Math.floor(Math.random() * zones.length)];
+      x = z.minX + Math.random() * (z.maxX - z.minX);
+      y = z.minY + Math.random() * (z.maxY - z.minY);
+    }
+
+    state.fallingSnow.push({
+      x,
+      y,
+      radius: 34 + Math.random() * 10,
+      phase: "warning",
+      timer: HAZARDS.snowDropWarning,
+      maxWarning: HAZARDS.snowDropWarning,
+      dropProgress: 0,
+    });
+  }
+
+  function applySnowImpact(state, x, y, rx, ry, knockback, pushDownOnly, emitBurst) {
+    const p = state.player;
+    const px = p.x;
+    const py = p.y + p.colliderOffsetY;
+    const dx = px - x;
+    const dy = py - y;
+    const hit = isPointInEllipse(px, py, x, y, rx + p.radius * 0.45, ry + p.radius * 0.45, 0);
+
+    if (emitBurst) {
+      emitBurst(state, x, y, 12, "#f4fbff", 40, 130);
+      emitBurst(state, x, y, 6, "#9ad8f2", 26, 85);
+    }
+
+    if (hit) {
+      let nx = 0;
+      let ny = 1;
+      if (!pushDownOnly) {
+        const d = Math.hypot(dx, dy);
+        if (d > 0.5) {
+          nx = dx / d;
+          ny = dy / d;
+        }
+      }
+      p.vx += nx * knockback;
+      p.vy += ny * knockback;
+      p.hazardSlowTimer = HAZARDS.stunSlowDuration;
+      p.bumpFlash = 0.85;
+      p.squashX = 1.24;
+      p.squashY = 0.78;
+      state.screenShake = Math.max(state.screenShake, 5.2);
+      return true;
+    }
+
+    // Subtle nearby tremor when a cornice crashes close by
+    if (Math.hypot(dx, dy) < 150) {
+      state.screenShake = Math.max(state.screenShake, 2.5);
+    }
+    return false;
+  }
+
+  function updateEnvironmentHazards(state, dt, helpers) {
+    const emitBurst = helpers ? helpers.emitBurst : null;
+    const fogBoost = state.fog ? 1 + state.fog.density * 0.65 : 1;
+
+    // 1. Update unstable snow cornices along northern cliff edge
+    for (const c of state.cornices || []) {
+      c.timer -= dt * (c.phase === "intact" ? fogBoost : 1);
+
+      if (c.phase === "intact") {
+        if (c.timer <= 0) {
+          c.phase = "warning";
+          c.timer = HAZARDS.corniceWarningDuration;
+        }
+      } else if (c.phase === "warning") {
+        // Shed little warning snow grains while cracking loose
+        if (Math.random() < dt * 10) {
+          state.particles.push({
+            x: c.x + (Math.random() - 0.5) * c.width * 0.8,
+            y: c.ledgeY + 8,
+            vx: (Math.random() - 0.5) * 18,
+            vy: 38 + Math.random() * 28,
+            size: 2.4 + Math.random() * 2.2,
+            life: 0.48,
+            maxLife: 0.48,
+            color: "#ffffff",
+          });
+        }
+        if (c.timer <= 0) {
+          c.phase = "falling";
+          c.timer = HAZARDS.corniceFallDuration;
+          c.dropProgress = 0;
+        }
+      } else if (c.phase === "falling") {
+        c.dropProgress = Math.min(1, 1 - c.timer / HAZARDS.corniceFallDuration);
+        if (c.timer <= 0) {
+          applySnowImpact(
+            state,
+            c.x,
+            c.targetY,
+            c.impactRx,
+            c.impactRy,
+            HAZARDS.corniceKnockback,
+            true,
+            emitBurst
+          );
+          state.slushZones.push({
+            x: c.x,
+            y: c.targetY,
+            rx: c.impactRx * 0.92,
+            ry: c.impactRy * 0.92,
+            life: HAZARDS.slushDuration,
+            maxLife: HAZARDS.slushDuration,
+          });
+          c.phase = "respawn";
+          c.timer =
+            HAZARDS.corniceRespawnMin +
+            Math.random() * (HAZARDS.corniceRespawnMax - HAZARDS.corniceRespawnMin);
+          c.dropProgress = 0;
+        }
+      } else if (c.phase === "respawn") {
+        if (c.timer <= 0) {
+          c.phase = "intact";
+          c.timer = 4.2 + Math.random() * 4.5;
+        }
+      }
+    }
+
+    // 2. Spawn & update periodic falling snow avalanche clumps
+    state.snowDropTimer -= dt;
+    if (state.snowDropTimer <= 0) {
+      spawnFallingSnowDrop(state);
+      const normFog = state.fog ? Math.min(1, state.fog.density / CONFIG.FOG.maxDensity) : 0;
+      const baseInt =
+        HAZARDS.snowDropIntervalBase -
+        normFog * (HAZARDS.snowDropIntervalBase - HAZARDS.snowDropIntervalMin);
+      state.snowDropTimer = baseInt * (0.85 + Math.random() * 0.3);
+    }
+
+    for (let i = state.fallingSnow.length - 1; i >= 0; i -= 1) {
+      const drop = state.fallingSnow[i];
+      drop.timer -= dt;
+      if (drop.phase === "warning") {
+        if (drop.timer <= 0) {
+          drop.phase = "falling";
+          drop.timer = HAZARDS.snowDropFall;
+          drop.dropProgress = 0;
+        }
+      } else if (drop.phase === "falling") {
+        drop.dropProgress = Math.min(1, 1 - drop.timer / HAZARDS.snowDropFall);
+        if (drop.timer <= 0) {
+          applySnowImpact(
+            state,
+            drop.x,
+            drop.y,
+            drop.radius,
+            drop.radius * 0.54,
+            HAZARDS.snowDropKnockback,
+            false,
+            emitBurst
+          );
+          state.slushZones.push({
+            x: drop.x,
+            y: drop.y,
+            rx: drop.radius * 0.85,
+            ry: drop.radius * 0.48,
+            life: HAZARDS.slushDuration,
+            maxLife: HAZARDS.slushDuration,
+          });
+          state.fallingSnow.splice(i, 1);
+        }
+      }
+    }
+
+    // 3. Decay snow slush puddles left behind by impacts
+    for (let i = state.slushZones.length - 1; i >= 0; i -= 1) {
+      state.slushZones[i].life -= dt;
+      if (state.slushZones[i].life <= 0) {
+        state.slushZones.splice(i, 1);
+      }
+    }
   }
 
   function isPointOnBridge(x, y, bridge, grace = 0) {
@@ -710,12 +1049,295 @@
     ctx.restore();
   }
 
+  function drawIcePatches(ctx, state) {
+    ctx.save();
+    for (const patch of state.icePatches || []) {
+      ctx.save();
+      ctx.translate(patch.x, patch.y);
+      ctx.rotate(patch.angle || 0);
+
+      // Soft recessed pale-blue icy rim
+      ctx.fillStyle = "rgba(38, 118, 162, 0.25)";
+      ctx.beginPath();
+      ctx.ellipse(0, 3, patch.rx + 3, patch.ry + 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Mirror-slick translucent cyan oval
+      ctx.fillStyle = "rgba(182, 240, 255, 0.62)";
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.88)";
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, patch.rx, patch.ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Clip glossy diagonal shine bands inside the patch
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+      ctx.beginPath();
+      ctx.moveTo(-patch.rx * 0.6, -patch.ry);
+      ctx.lineTo(-patch.rx * 0.25, -patch.ry);
+      ctx.lineTo(-patch.rx * 0.58, patch.ry);
+      ctx.lineTo(-patch.rx * 0.9, patch.ry);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(patch.rx * 0.15, -patch.ry);
+      ctx.lineTo(patch.rx * 0.34, -patch.ry);
+      ctx.lineTo(patch.rx * 0.02, patch.ry);
+      ctx.lineTo(-patch.rx * 0.18, patch.ry);
+      ctx.closePath();
+      ctx.fill();
+
+      // Subtle animated sliding chevrons indicating push direction
+      const dirAngle = Math.atan2(patch.slideDirY, patch.slideDirX) - (patch.angle || 0);
+      const slideShift = ((state.elapsed * 26) % 24) - 12;
+      ctx.rotate(dirAngle);
+      ctx.strokeStyle = "rgba(32, 114, 158, 0.45)";
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      for (let i = -1; i <= 1; i += 1) {
+        const cx = i * 22 + slideShift;
+        ctx.beginPath();
+        ctx.moveTo(cx - 5, -6);
+        ctx.lineTo(cx + 3, 0);
+        ctx.lineTo(cx - 5, 6);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Tiny crisp ink sheen accent
+      ctx.strokeStyle = "rgba(34, 63, 89, 0.28)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, patch.rx, patch.ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawSlushZones(ctx, state) {
+    ctx.save();
+    for (const slush of state.slushZones || []) {
+      const fade = Math.min(1, slush.life / 0.9);
+      ctx.save();
+      ctx.globalAlpha = fade * 0.9;
+      ctx.fillStyle = "rgba(232, 245, 255, 0.85)";
+      ctx.strokeStyle = "rgba(104, 154, 188, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(slush.x, slush.y, slush.rx, slush.ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Little snowy bump tufts inside fallen snow mound
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.ellipse(slush.x - slush.rx * 0.26, slush.y - 3, slush.rx * 0.34, slush.ry * 0.42, 0, 0, Math.PI * 2);
+      ctx.ellipse(slush.x + slush.rx * 0.22, slush.y + 1, slush.rx * 0.28, slush.ry * 0.36, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawCornices(ctx, state) {
+    ctx.save();
+    for (const c of state.cornices || []) {
+      const isWarning = c.phase === "warning";
+      const isFalling = c.phase === "falling";
+      const isRespawn = c.phase === "respawn";
+
+      // Ground danger target zone ellipse while cornice is cracking or falling
+      if (isWarning || isFalling) {
+        const pulse = 0.5 + Math.sin(state.elapsed * 16) * 0.5;
+        ctx.save();
+        ctx.fillStyle = `rgba(255, 92, 77, ${0.14 + pulse * 0.18})`;
+        ctx.strokeStyle = isFalling ? "#ff5c4d" : "#ffbe45";
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.ellipse(c.x, c.targetY, c.impactRx, c.impactRy, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Overhanging snow cornice slab on the cliff lip (hidden while respawning)
+      if (c.phase === "intact" || isWarning) {
+        const shakeX = isWarning ? Math.sin(state.elapsed * 58) * 3.2 : 0;
+        const shakeY = isWarning ? Math.cos(state.elapsed * 44) * 1.4 : 0;
+        const hw = c.width / 2;
+
+        ctx.save();
+        ctx.translate(c.x + shakeX, c.ledgeY + shakeY);
+
+        // Cool blue shadow under the overhanging snow shelf
+        ctx.fillStyle = "rgba(32, 76, 108, 0.35)";
+        ctx.beginPath();
+        ctx.ellipse(0, 14, hw * 0.94, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Fluffy scalloped cartoon snow cornice body
+        ctx.fillStyle = isWarning ? "#fff6e6" : "#f7fcff";
+        ctx.strokeStyle = isWarning ? "#ff5c4d" : COLORS.ink;
+        ctx.lineWidth = isWarning ? 2.6 : 2.2;
+        ctx.beginPath();
+        ctx.moveTo(-hw, -10);
+        ctx.quadraticCurveTo(0, -18, hw, -10);
+        ctx.quadraticCurveTo(hw + 4, 8, hw * 0.52, 13);
+        ctx.quadraticCurveTo(hw * 0.18, 22, 0, 12);
+        ctx.quadraticCurveTo(-hw * 0.24, 23, -hw * 0.56, 12);
+        ctx.quadraticCurveTo(-hw - 4, 8, -hw, -10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Jagged crack fissures indicating unstable snow overhang
+        ctx.strokeStyle = isWarning ? "#e0483a" : "rgba(56, 106, 142, 0.55)";
+        ctx.lineWidth = isWarning ? 2.2 : 1.5;
+        ctx.beginPath();
+        ctx.moveTo(-hw * 0.42, -6);
+        ctx.lineTo(-hw * 0.22, 4);
+        ctx.lineTo(-hw * 0.08, 0);
+        ctx.lineTo(hw * 0.14, 9);
+        ctx.moveTo(hw * 0.38, -5);
+        ctx.lineTo(hw * 0.22, 5);
+        ctx.stroke();
+
+        // Crisp warning badge above trembling cornice
+        if (isWarning) {
+          ctx.fillStyle = "#ff5c4d";
+          ctx.strokeStyle = COLORS.ink;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(0, -32);
+          ctx.lineTo(9, -17);
+          ctx.lineTo(-9, -17);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#ffffff";
+          ctx.font = '900 10px "Segoe UI", system-ui, sans-serif';
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("!", 0, -22);
+        }
+
+        ctx.restore();
+      } else if (isFalling) {
+        // Tumbling chunky snow slab crashing down onto the icefield target
+        const ease = c.dropProgress * c.dropProgress;
+        const dropY = c.ledgeY + (c.targetY - c.ledgeY) * ease;
+        ctx.save();
+        ctx.translate(c.x, dropY);
+        ctx.rotate((c.dropProgress - 0.3) * 0.32);
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.roundRect(-c.width * 0.44, -14, c.width * 0.88, 26, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#c9e8f8";
+        ctx.beginPath();
+        ctx.roundRect(-c.width * 0.36, 0, c.width * 0.72, 10, 5);
+        ctx.fill();
+        ctx.restore();
+      } else if (isRespawn) {
+        // Small thin frosted rim quietly regenerating
+        ctx.fillStyle = "rgba(235, 248, 255, 0.55)";
+        ctx.beginPath();
+        ctx.ellipse(c.x, c.ledgeY - 4, c.width * 0.35, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawFallingSnow(ctx, state) {
+    ctx.save();
+    for (const drop of state.fallingSnow || []) {
+      const isWarning = drop.phase === "warning";
+      const progress = isWarning ? 1 - drop.timer / drop.maxWarning : drop.dropProgress;
+      const rx = drop.radius;
+      const ry = drop.radius * 0.54;
+
+      // Ground warning target ring & darkening impact shadow
+      ctx.save();
+      ctx.fillStyle = isWarning
+        ? `rgba(34, 63, 89, ${(0.08 + progress * 0.24).toFixed(3)})`
+        : "rgba(34, 63, 89, 0.38)";
+      ctx.beginPath();
+      ctx.ellipse(drop.x, drop.y, rx * (0.45 + progress * 0.55), ry * (0.45 + progress * 0.55), 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = isWarning ? "rgba(255, 190, 69, 0.82)" : "#ff5c4d";
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([7, 6]);
+      ctx.beginPath();
+      ctx.ellipse(drop.x, drop.y, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Falling plump cartoon snow clump streaking straight down from the sky
+      if (!isWarning) {
+        const startY = drop.y - 240;
+        const cy = startY + (drop.y - startY) * (drop.dropProgress * drop.dropProgress);
+        ctx.save();
+        ctx.translate(drop.x, cy);
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#cbe9f9";
+        ctx.beginPath();
+        ctx.arc(-4, 5, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
   function drawPlayerDangerWarning(ctx, state) {
-    if (state.dangerLevel <= 0.12) return;
     const p = state.player;
+
+    // Show crisp status chip when player is sliding on ice or slowed by fallen snow
+    if (p.hazardSlowTimer > 0.05 || p.onIcePatch || p.inSlush) {
+      const label = p.hazardSlowTimer > 0.05 ? "STUN!" : p.onIcePatch ? "SLIP!" : "SLUSH";
+      const bg = p.hazardSlowTimer > 0.05 ? "#ff5c4d" : p.onIcePatch ? "#3db8f5" : "#80a8c7";
+      const bx = p.x;
+      const by = p.y - 42 + (p.bob || 0);
+      ctx.save();
+      ctx.fillStyle = bg;
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(bx - 24, by - 9, 48, 17, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#ffffff";
+      ctx.font = '800 9px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, bx, by);
+      ctx.restore();
+    }
+
+    if (state.dangerLevel <= 0.12) return;
     const pulse = 0.72 + Math.sin(state.elapsed * 14) * 0.28;
     const x = p.x;
-    const y = p.y - 44 + (p.bob || 0) - pulse * 2;
+    const y = p.y - (p.onIcePatch || p.inSlush || p.hazardSlowTimer > 0.05 ? 64 : 44) + (p.bob || 0) - pulse * 2;
 
     ctx.save();
     ctx.globalAlpha = Math.min(1, state.dangerLevel * 1.45);
@@ -756,6 +1378,12 @@
     getBridgeAt,
     isNearCrevasse,
     getGroundStatus,
+    getSurfaceModifiers,
+    updateEnvironmentHazards,
+    drawIcePatches,
+    drawSlushZones,
+    drawCornices,
+    drawFallingSnow,
     drawCrevasses,
     drawBridges,
     drawWarningMarkers,

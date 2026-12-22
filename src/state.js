@@ -67,6 +67,10 @@
         bumpFlash: 0,
         bumpCooldown: 0,
         lastCollision: null,
+        onIcePatch: false,
+        inSlush: false,
+        hazardSlowTimer: 0,
+        hazardLabel: null,
       },
       boulders: [],
       props: [],
@@ -75,6 +79,11 @@
       pyrometers: [],
       kilns: [],
       warningStakes: [],
+      cornices: [],
+      fallingSnow: [],
+      slushZones: [],
+      icePatches: [],
+      snowDropTimer: 2.6,
       crystals: [],
       particles: [],
       skidMarks: [],
@@ -142,6 +151,13 @@
     state.player.bumpFlash = 0;
     state.player.bumpCooldown = 0;
     state.player.lastCollision = null;
+    state.player.onIcePatch = false;
+    state.player.inSlush = false;
+    state.player.hazardSlowTimer = 0;
+    state.player.hazardLabel = null;
+    state.fallingSnow.length = 0;
+    state.slushZones.length = 0;
+    state.snowDropTimer = 2.6;
   };
 
   AlpineGame.setPhase = function setPhase(state, nextPhase) {

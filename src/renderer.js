@@ -445,12 +445,14 @@
       // 4. Wind-swept snow plumes streaming off the high hero summits
       environment.drawPeakPlumes(ctx, state);
 
-      // 5. Clipped icefield surface: crevasses, bridges, warning stakes, wind wisps & glints
+      // 5. Clipped icefield surface: slick ice, slush, crevasses, bridges, warning stakes, wind wisps & glints
       ctx.save();
       environment.traceIcefieldPath(ctx, 4);
       ctx.clip();
       environment.drawWindWisps(ctx, state);
       environment.drawIceGlints(ctx, state);
+      hazards.drawIcePatches(ctx, state);
+      hazards.drawSlushZones(ctx, state);
       hazards.drawCrevasses(ctx, state);
       hazards.drawBridges(ctx, state);
       hazards.drawWarningMarkers(ctx, state);
@@ -461,6 +463,10 @@
 
       // 7. Depth-sorted cartoon entities on the icefield
       drawWorldEntities(state);
+
+      // 7b. Dynamic environmental hazards: overhanging unstable cornices & falling snow clumps
+      hazards.drawCornices(ctx, state);
+      hazards.drawFallingSnow(ctx, state);
 
       // 8. Multi-layer parallax winter snowfall (distant dust, crisp mid, bokeh foreground)
       environment.drawSnowfall(ctx, state);

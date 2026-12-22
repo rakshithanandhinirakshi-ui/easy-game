@@ -607,11 +607,38 @@
     player.bumpCooldown = Math.max(0, player.bumpCooldown - dt);
     updateBlinkAndRelax(player, dt);
 
+    // Surface hazard modifiers (mirror-slick ice patches, slush piles, cornice/snow stun)
+    const pcSurf = getPlayerCollider(player);
+    const surface = hazards.getSurfaceModifiers(state, pcSurf.x, pcSurf.y);
+    player.onIcePatch = surface.onIcePatch;
+    player.inSlush = surface.inSlush;
+    player.hazardSlowTimer = Math.max(0, player.hazardSlowTimer - dt);
+
+    const accelMult = player.hazardSlowTimer > 0 ? 0.42 : surface.inSlush ? 0.62 : 1;
+    const activeMaxSpeed = player.hazardSlowTimer > 0
+      ? PLAYER.maxSpeed * 0.56
+      : surface.onIcePatch
+        ? PLAYER.maxSpeed * 1.24
+        : surface.inSlush
+          ? PLAYER.maxSpeed * 0.62
+          : PLAYER.maxSpeed;
+    const activeFriction = surface.onIcePatch
+      ? HAZARDS.icePatchFriction
+      : surface.inSlush
+        ? HAZARDS.slushFriction
+        : PLAYER.iceFriction;
+
     const hasInput = move.x !== 0 || move.y !== 0;
     if (hasInput) {
-      player.vx += move.x * PLAYER.acceleration * dt;
-      player.vy += move.y * PLAYER.acceleration * dt;
+      player.vx += move.x * PLAYER.acceleration * accelMult * dt;
+      player.vy += move.y * PLAYER.acceleration * accelMult * dt;
       updateFacingFromInput(player, move.x, move.y, dt);
+    }
+
+    // Apply slick downhill drift when standing on a sliding mirror-ice patch
+    if (surface.onIcePatch) {
+      player.vx += surface.slideX * HAZARDS.icePatchSlideAccel * dt;
+      player.vy += surface.slideY * HAZARDS.icePatchSlideAccel * dt;
     }
 
     // Subtle alpine crosswind push during dense fog / whiteout phases
@@ -619,19 +646,19 @@
       player.vx += state.fog.windForce * dt;
     }
 
-    const damping = Math.exp(-PLAYER.iceFriction * dt);
+    const damping = Math.exp(-activeFriction * dt);
     player.vx *= damping;
     player.vy *= damping;
 
     let speed = Math.hypot(player.vx, player.vy);
-    if (speed < 6 && !hasInput) {
+    if (speed < 6 && !hasInput && !surface.onIcePatch) {
       player.vx = 0;
       player.vy = 0;
       speed = 0;
-    } else if (speed > PLAYER.maxSpeed) {
-      player.vx = (player.vx / speed) * PLAYER.maxSpeed;
-      player.vy = (player.vy / speed) * PLAYER.maxSpeed;
-      speed = PLAYER.maxSpeed;
+    } else if (speed > activeMaxSpeed) {
+      player.vx = (player.vx / speed) * activeMaxSpeed;
+      player.vy = (player.vy / speed) * activeMaxSpeed;
+      speed = activeMaxSpeed;
     }
 
     // Smooth walk-cycle & stride animation state
@@ -692,6 +719,9 @@
         return;
       }
     }
+
+    // Update unstable snow cornices, falling snow drops & slush puddles
+    hazards.updateEnvironmentHazards(state, dt, { emitBurst });
 
     // Update pyrometer assemblies (including fragile core health) & controllable kiln zones
     const destroyedAsm = pyrometers.updatePyrometers(state, dt, { emitBurst, showMessage });
