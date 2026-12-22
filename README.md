@@ -15,6 +15,7 @@ A single-screen 2D cartoon HTML5 Canvas game built with vanilla JavaScript featu
     ├── input.js        # Keyboard (Arrow/WASD/E/Q/F/P/R) and pointer handling
     ├── environment.js  # Alpine scenery, clouds, snow, drifting fog & beacons
     ├── hazards.js      # Crevasses, bridges, cornices, falling snow, slick ice
+    ├── collision.js    # Sprite-based AABB collision, MTV solver & hitbox view
     ├── pyrometers.js   # Pyrometer assemblies, 4-color filaments & energy cores
     ├── kilns.js        # Controllable kiln zones with safe-range drift & HUD strip
     ├── entities.js     # Player animations, movement physics, solid props, crystals
@@ -31,6 +32,7 @@ A single-screen 2D cartoon HTML5 Canvas game built with vanilla JavaScript featu
 - **Hazards & Visibility**: Avoid falling into crevasses, watch northern mountain cornices and falling snow targets, steer across slick mirror-ice patches and slush mounds, and keep systems balanced as drifting fog gradually thickens (`Clear` → `Mist` → `Foggy` → `Dense` → `Whiteout`)
 - **Start / Retry**: `Space`, `Enter`, any movement key, or click the canvas
 - **Pause / Resume**: `P` or `Escape`
+- **Toggle Hitboxes**: `C` (inspect sprite collision boxes, bridge decks/rails, assemblies, and kilns)
 - **Quick Reset**: `R`
 
 ## Running

@@ -100,6 +100,7 @@
       onBridgeId: null,
       fallState: null,
       failureReason: null,
+      showHitboxes: false,
     };
   };
 

@@ -76,6 +76,8 @@
         handlers.onStartOrConfirm();
       } else if (event.code === "KeyP" || event.code === "Escape") {
         handlers.onTogglePause();
+      } else if (event.code === "KeyC" && handlers.onToggleHitboxes) {
+        handlers.onToggleHitboxes();
       } else if (event.code === "KeyR") {
         handlers.onReset();
       }

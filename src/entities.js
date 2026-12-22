@@ -2,7 +2,7 @@
   "use strict";
 
   const AlpineGame = (window.AlpineGame = window.AlpineGame || {});
-  const { CONFIG, PHASES, environment, hazards, pyrometers, kilns } = AlpineGame;
+  const { CONFIG, PHASES, environment, hazards, collision, pyrometers, kilns } = AlpineGame;
   const { ICEFIELD, PLAYER, CRYSTALS, INTERACTION, HAZARDS, KILNS, COLORS } = CONFIG;
 
   const SNOWMAN_LINES = [
@@ -290,56 +290,21 @@
     player.lastCollision = { source, nx, ny, x: impactX, y: impactY };
   }
 
-  // Multi-pass iterative collision resolver handles all solid obstacles + shoreline cleanly
+  // Multi-pass sprite-based collision resolver handles boulders, props, assemblies, kilns, bridge posts/rails & bounds
   function resolvePlayerCollisions(state) {
     const player = state.player;
-    const solids = getSolidColliders(state);
-    player.lastCollision = null;
-
-    for (let pass = 0; pass < PLAYER.collisionPasses; pass += 1) {
-      for (const col of solids) {
-        const pc = getPlayerCollider(player);
-        const dx = pc.x - col.x;
-        const dy = pc.y - col.y;
-        const dist = Math.hypot(dx, dy);
-        const minDist = pc.radius + col.radius;
-
-        if (dist < minDist) {
-          const nx = dist > 0.0001 ? dx / dist : 0;
-          const ny = dist > 0.0001 ? dy / dist : 1;
-          const overlap = minDist - dist;
-          player.x += nx * overlap;
-          player.y += ny * overlap;
-
-          if (pass === 0) {
-            applyCollisionImpact(
-              state,
-              player,
-              nx,
-              ny,
-              col.x + nx * col.radius,
-              col.y + ny * col.radius,
-              col.bounce,
-              col.source
-            );
-          }
-        }
-      }
-
-      const bound = clampPlayerToPlayableArea(player);
-      if (bound.hit && pass === 0) {
-        applyCollisionImpact(
-          state,
-          player,
-          bound.nx,
-          bound.ny,
-          bound.x - bound.nx * player.radius,
-          bound.y - bound.ny * player.radius,
-          PLAYER.bounceDamping,
-          "boundary"
-        );
-      }
-    }
+    return collision.resolveSpriteCollisions(state, (hit) => {
+      applyCollisionImpact(
+        state,
+        player,
+        hit.nx,
+        hit.ny,
+        hit.x,
+        hit.y,
+        hit.bounce,
+        hit.source
+      );
+    });
   }
 
   function collectCrystal(state, index) {
@@ -608,8 +573,7 @@
     updateBlinkAndRelax(player, dt);
 
     // Surface hazard modifiers (mirror-slick ice patches, slush piles, cornice/snow stun)
-    const pcSurf = getPlayerCollider(player);
-    const surface = hazards.getSurfaceModifiers(state, pcSurf.x, pcSurf.y);
+    const surface = collision.checkHazardOverlaps(state, player);
     player.onIcePatch = surface.onIcePatch;
     player.inSlush = surface.inSlush;
     player.hazardSlowTimer = Math.max(0, player.hazardSlowTimer - dt);
@@ -708,8 +672,7 @@
       player.y += player.vy * subDt;
       resolvePlayerCollisions(state);
 
-      const pcStep = getPlayerCollider(player);
-      const ground = hazards.getGroundStatus(state, pcStep.x, pcStep.y);
+      const ground = collision.checkGroundAndFall(state, player);
       state.onBridgeId = ground.onBridge ? ground.onBridge.id : null;
       state.dangerLevel = ground.dangerProximity;
       state.dangerPoint = ground.nearestEdge;

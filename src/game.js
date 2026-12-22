@@ -102,12 +102,17 @@
       }
     }
 
+    function toggleHitboxes() {
+      state.showHitboxes = !state.showHitboxes;
+    }
+
     const input = createInput(canvas, {
       onMoveStart: startFromMove,
       onInteract: handleInteract,
       onKilnAdjust: handleKilnAdjust,
       onStartOrConfirm: handleStartOrConfirm,
       onTogglePause: togglePause,
+      onToggleHitboxes: toggleHitboxes,
       onReset: resetRun,
       onCanvasClick: handleCanvasClick,
     });

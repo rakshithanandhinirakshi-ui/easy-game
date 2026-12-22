@@ -2,7 +2,7 @@
   "use strict";
 
   const AlpineGame = (window.AlpineGame = window.AlpineGame || {});
-  const { CONFIG, PHASES, environment, hazards, pyrometers, kilns, entities } = AlpineGame;
+  const { CONFIG, PHASES, environment, hazards, collision, pyrometers, kilns, entities } = AlpineGame;
   const { WIDTH, HEIGHT, COLORS } = CONFIG;
 
   AlpineGame.createRenderer = function createRenderer(canvas) {
@@ -476,6 +476,11 @@
 
       // 7. Depth-sorted cartoon entities on the icefield
       drawWorldEntities(state);
+
+      // 7a. Optional sprite collision box debug view (press C to toggle)
+      if (collision && state.showHitboxes) {
+        collision.drawDebugHitboxes(ctx, state);
+      }
 
       // 7b. Dynamic environmental hazards: overhanging unstable cornices & falling snow clumps
       hazards.drawCornices(ctx, state);
