@@ -39,10 +39,24 @@
         vy: 0,
         facingX: 0,
         facingY: 1,
+        facingDir: "down",
         radius: CONFIG.PLAYER.radius,
+        colliderOffsetY: CONFIG.PLAYER.colliderOffsetY,
+        isMoving: false,
+        moveBlend: 0,
+        walkCycle: 0,
         stride: 0,
-        bumpFlash: 0,
+        bob: 0,
+        squashX: 1,
+        squashY: 1,
+        stepTimer: 0,
+        stepSide: 1,
         trailTimer: 0,
+        blinkTimer: 2.8,
+        isBlinking: false,
+        bumpFlash: 0,
+        bumpCooldown: 0,
+        lastCollision: null,
       },
       boulders: [],
       crystals: [],
@@ -67,9 +81,22 @@
     state.player.vy = 0;
     state.player.facingX = 0;
     state.player.facingY = 1;
+    state.player.facingDir = "down";
+    state.player.isMoving = false;
+    state.player.moveBlend = 0;
+    state.player.walkCycle = 0;
     state.player.stride = 0;
-    state.player.bumpFlash = 0;
+    state.player.bob = 0;
+    state.player.squashX = 1;
+    state.player.squashY = 1;
+    state.player.stepTimer = 0;
+    state.player.stepSide = 1;
     state.player.trailTimer = 0;
+    state.player.blinkTimer = 2.8;
+    state.player.isBlinking = false;
+    state.player.bumpFlash = 0;
+    state.player.bumpCooldown = 0;
+    state.player.lastCollision = null;
   };
 
   AlpineGame.setPhase = function setPhase(state, nextPhase) {

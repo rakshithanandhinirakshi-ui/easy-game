@@ -22,15 +22,19 @@
       horizonY: 238,
     }),
 
-    // Player glide physics on alpine ice
+    // Player explorer movement, animation & collision bounds
     PLAYER: Object.freeze({
       radius: 18,
-      acceleration: 680,
-      maxSpeed: 310,
-      iceFriction: 1.55,
-      bounceDamping: 0.42,
+      colliderOffsetY: 5,
+      acceleration: 960,
+      maxSpeed: 265,
+      iceFriction: 3.1,
+      bounceDamping: 0.34,
       spawnX: 640,
       spawnY: 468,
+      stepInterval: 0.24,
+      walkCycleSpeed: 0.052,
+      collisionPasses: 3,
       invulnDuration: 0.9,
     }),
 

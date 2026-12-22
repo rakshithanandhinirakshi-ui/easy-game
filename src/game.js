@@ -49,7 +49,14 @@
       setPhase(state, PHASES.PLAYING);
     }
 
+    function startFromMove() {
+      if (state.phase === PHASES.TITLE) {
+        setPhase(state, PHASES.PLAYING);
+      }
+    }
+
     const input = createInput(canvas, {
+      onMoveStart: startFromMove,
       onStartOrConfirm: startPlay,
       onTogglePause: togglePause,
       onReset: resetRun,
@@ -71,6 +78,8 @@
 
       if (state.phase === PHASES.PLAYING) {
         entities.updateGameplay(state, input, dt);
+      } else if (state.phase === PHASES.TITLE) {
+        entities.updatePlayerIdle(state.player, dt, state.elapsed);
       }
     }
 

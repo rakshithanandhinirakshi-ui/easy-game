@@ -134,7 +134,7 @@
 
       ctx.fillStyle = "#f6fcff";
       ctx.font = '700 15px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText("Press SPACE or Click to Glide", WIDTH / 2, pillY + pillH / 2 + 1);
+      ctx.fillText("Use Arrow Keys, SPACE or Click to Play", WIDTH / 2, pillY + pillH / 2 + 1);
 
       ctx.restore();
     }

@@ -11,6 +11,17 @@
     "Space",
   ]);
 
+  const MOVE_KEYS = new Set([
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    "KeyW",
+    "KeyA",
+    "KeyS",
+    "KeyD",
+  ]);
+
   AlpineGame.createInput = function createInput(canvas, handlers) {
     const pressed = new Set();
 
@@ -25,7 +36,9 @@
 
       pressed.add(event.code);
 
-      if (event.code === "Space" || event.code === "Enter") {
+      if (MOVE_KEYS.has(event.code) && handlers.onMoveStart) {
+        handlers.onMoveStart();
+      } else if (event.code === "Space" || event.code === "Enter") {
         handlers.onStartOrConfirm();
       } else if (event.code === "KeyP" || event.code === "Escape") {
         handlers.onTogglePause();
