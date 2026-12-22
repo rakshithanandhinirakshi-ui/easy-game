@@ -64,6 +64,14 @@
         if (handlers.onInteract) {
           handlers.onInteract();
         }
+      } else if (event.code === "KeyQ" || event.code === "BracketLeft" || event.code === "Minus") {
+        if (handlers.onKilnAdjust) {
+          handlers.onKilnAdjust(-1);
+        }
+      } else if (event.code === "KeyF" || event.code === "BracketRight" || event.code === "Equal") {
+        if (handlers.onKilnAdjust) {
+          handlers.onKilnAdjust(1);
+        }
       } else if (event.code === "Space" || event.code === "Enter") {
         handlers.onStartOrConfirm();
       } else if (event.code === "KeyP" || event.code === "Escape") {

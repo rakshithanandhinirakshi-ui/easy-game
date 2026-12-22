@@ -96,9 +96,16 @@
       }
     }
 
+    function handleKilnAdjust(dir) {
+      if (state.phase === PHASES.PLAYING) {
+        entities.adjustNearbyKiln(state, dir);
+      }
+    }
+
     const input = createInput(canvas, {
       onMoveStart: startFromMove,
       onInteract: handleInteract,
+      onKilnAdjust: handleKilnAdjust,
       onStartOrConfirm: handleStartOrConfirm,
       onTogglePause: togglePause,
       onReset: resetRun,

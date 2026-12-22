@@ -65,12 +65,14 @@
       crevasses: [],
       bridges: [],
       pyrometers: [],
+      kilns: [],
       warningStakes: [],
       crystals: [],
       particles: [],
       skidMarks: [],
       nearbyPropId: null,
       nearbyComponent: null,
+      nearbyKilnId: null,
       heldFilament: null,
       connectionFeedback: null,
       activeMessage: null,
@@ -95,6 +97,7 @@
     state.skidMarks.length = 0;
     state.nearbyPropId = null;
     state.nearbyComponent = null;
+    state.nearbyKilnId = null;
     state.heldFilament = null;
     state.connectionFeedback = null;
     state.activeMessage = null;

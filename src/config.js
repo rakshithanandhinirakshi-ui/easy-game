@@ -70,6 +70,13 @@
       mismatchDecayRate: 8,
     }),
 
+    KILNS: Object.freeze({
+      interactRange: 72,
+      adjustStep: 14,
+      minTemp: 110,
+      maxTemp: 310,
+    }),
+
     FILAMENT_COLORS: Object.freeze({
       red: Object.freeze({
         key: "red",

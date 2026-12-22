@@ -2,7 +2,7 @@
   "use strict";
 
   const AlpineGame = (window.AlpineGame = window.AlpineGame || {});
-  const { CONFIG, PHASES, environment, hazards, pyrometers, entities } = AlpineGame;
+  const { CONFIG, PHASES, environment, hazards, pyrometers, kilns, entities } = AlpineGame;
   const { WIDTH, HEIGHT, COLORS } = CONFIG;
 
   AlpineGame.createRenderer = function createRenderer(canvas) {
@@ -354,6 +354,13 @@
         });
       }
 
+      for (const kiln of state.kilns) {
+        drawList.push({
+          sortY: kiln.y + 12,
+          draw: () => kilns.drawKiln(ctx, kiln, state),
+        });
+      }
+
       for (const crystal of state.crystals) {
         drawList.push({
           sortY: crystal.y + 10,
@@ -377,6 +384,8 @@
         hazards.drawPlayerDangerWarning(ctx, state);
         if (state.nearbyComponent) {
           pyrometers.drawComponentPrompt(ctx, state);
+        } else if (state.nearbyKilnId && !state.nearbyPropId) {
+          kilns.drawKilnPrompt(ctx, state);
         } else {
           entities.drawInteractPrompt(ctx, state);
         }
@@ -435,11 +444,12 @@
 
       ctx.restore();
 
-      // 10. Crisp cartoon HUD & overlays
+      // 10. Crisp cartoon HUD, kiln status strip & overlays
       if (state.phase === PHASES.TITLE) {
         drawTitleOverlay(state);
       } else {
         drawHud(state);
+        kilns.drawKilnHudStrip(ctx, state);
         if (state.phase === PHASES.PAUSED) {
           drawPausedOverlay();
         } else if (state.phase === PHASES.GAMEOVER) {

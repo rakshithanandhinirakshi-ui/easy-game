@@ -2,8 +2,8 @@
   "use strict";
 
   const AlpineGame = (window.AlpineGame = window.AlpineGame || {});
-  const { CONFIG, PHASES, environment, hazards, pyrometers } = AlpineGame;
-  const { ICEFIELD, PLAYER, CRYSTALS, INTERACTION, HAZARDS, COLORS } = CONFIG;
+  const { CONFIG, PHASES, environment, hazards, pyrometers, kilns } = AlpineGame;
+  const { ICEFIELD, PLAYER, CRYSTALS, INTERACTION, HAZARDS, KILNS, COLORS } = CONFIG;
 
   const SNOWMAN_LINES = [
     "Stay cozy, explorer!",
@@ -17,9 +17,10 @@
   ];
 
   function initWorldObjects(state) {
-    // Initialize crevasses, varied bridges, warning stakes, and pyrometer bridge assemblies
+    // Initialize crevasses, varied bridges, warning stakes, pyrometers, and kiln zones
     hazards.initHazards(state);
     pyrometers.initPyrometers(state);
+    kilns.initKilns(state);
 
     // Chunky frosted cartoon ice-boulders tucked safely on each platform interior
     state.boulders = [
@@ -126,6 +127,9 @@
       }
     }
     for (const col of pyrometers.getPyrometerColliders(state)) {
+      list.push(col);
+    }
+    for (const col of kilns.getKilnColliders(state)) {
       list.push(col);
     }
     return list;
@@ -378,6 +382,16 @@
       }
     }
 
+    // Check controllable kiln zones when player isn't closer to a prop/pyrometer
+    const nearKiln = kilns.findNearestKiln(state, pc.x, pc.y);
+    if (nearKiln && !comp && !bestProp) {
+      state.nearbyKilnId = nearKiln.id;
+      state.nearbyComponent = null;
+      state.nearbyPropId = null;
+      return nearKiln;
+    }
+
+    state.nearbyKilnId = nearKiln ? nearKiln.id : null;
     state.nearbyComponent = null;
     state.nearbyPropId = bestProp ? bestProp.id : null;
     return bestProp;
@@ -387,6 +401,14 @@
     // 1. Interact with targeted pyrometer filament node or console assembly
     if (state.nearbyComponent) {
       return pyrometers.interactWithComponent(state, state.nearbyComponent, { emitBurst, showMessage });
+    }
+
+    // 1b. Balance nearby kiln zone toward its safe temperature midpoint
+    if (state.nearbyKilnId && !state.nearbyPropId) {
+      const kiln = state.kilns.find((k) => k.id === state.nearbyKilnId);
+      if (kiln) {
+        return kilns.balanceKiln(state, kiln, { emitBurst, showMessage });
+      }
     }
 
     // 2. Interact with nearby alpine props (signpost, brazier, snowman, chest)
@@ -548,7 +570,26 @@
     }
   }
 
+  function adjustNearbyKiln(state, dir) {
+    const pc = getPlayerCollider(state.player);
+    const kiln = kilns.findNearestKiln(state, pc.x, pc.y, KILNS.interactRange + 28) || state.kilns[0];
+    if (!kiln) return { interacted: false };
+    return kilns.adjustKilnTemp(state, kiln, dir * KILNS.adjustStep, { emitBurst, showMessage });
+  }
+
   function interactAtCanvasPoint(state, canvasX, canvasY) {
+    // Check bottom HUD kiln buttons or world kiln controls first
+    const kilnHit = kilns.findKilnControlAtPoint(state, canvasX, canvasY);
+    if (kilnHit) {
+      if (kilnHit.kind === "cool") {
+        return kilns.adjustKilnTemp(state, kilnHit.kiln, -KILNS.adjustStep, { emitBurst, showMessage });
+      }
+      if (kilnHit.kind === "heat") {
+        return kilns.adjustKilnTemp(state, kilnHit.kiln, KILNS.adjustStep, { emitBurst, showMessage });
+      }
+      return kilns.balanceKiln(state, kilnHit.kiln, { emitBurst, showMessage });
+    }
+
     const comp = pyrometers.findComponentAtPoint(state, canvasX, canvasY);
     if (comp) {
       return pyrometers.interactWithComponent(state, comp, { emitBurst, showMessage });
@@ -647,8 +688,9 @@
       }
     }
 
-    // Update pyrometer assemblies & ambient filament pulses
+    // Update pyrometer assemblies & controllable kiln zones
     pyrometers.updatePyrometers(state, dt);
+    kilns.updateKilns(state, dt);
 
     // Update nearby interactable prop or pyrometer component prompt & prop animations
     updateNearbyInteractable(state);
@@ -1535,6 +1577,7 @@
     resolvePlayerCollisions,
     updateNearbyInteractable,
     interactWithNearby,
+    adjustNearbyKiln,
     interactAtCanvasPoint,
     triggerCrevasseFall,
     updateFalling,
