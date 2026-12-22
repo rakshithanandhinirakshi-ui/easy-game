@@ -59,9 +59,12 @@
         lastCollision: null,
       },
       boulders: [],
+      props: [],
       crystals: [],
       particles: [],
       skidMarks: [],
+      nearbyPropId: null,
+      activeMessage: null,
     };
   };
 
@@ -74,6 +77,8 @@
     state.screenShake = 0;
     state.particles.length = 0;
     state.skidMarks.length = 0;
+    state.nearbyPropId = null;
+    state.activeMessage = null;
 
     state.player.x = CONFIG.PLAYER.spawnX;
     state.player.y = CONFIG.PLAYER.spawnY;

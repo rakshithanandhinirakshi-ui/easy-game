@@ -66,12 +66,12 @@
       ctx.fillText(`x${state.crystalsCollected}`, 188, 45);
 
       // Top-right timer & controls card
-      drawCartoonPanel(WIDTH - 228, 16, 206, 52, 14);
+      drawCartoonPanel(WIDTH - 252, 16, 230, 52, 14);
 
       ctx.fillStyle = COLORS.uiMuted;
       ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = "left";
-      ctx.fillText("TIME", WIDTH - 212, 25);
+      ctx.fillText("TIME", WIDTH - 236, 25);
 
       const mins = Math.floor(state.runTime / 60);
       const secs = Math.floor(state.runTime % 60);
@@ -79,12 +79,12 @@
 
       ctx.fillStyle = COLORS.uiText;
       ctx.font = '800 20px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(clock, WIDTH - 212, 40);
+      ctx.fillText(clock, WIDTH - 236, 40);
 
       ctx.fillStyle = COLORS.uiMuted;
       ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = "right";
-      ctx.fillText("P Pause · R Reset", WIDTH - 38, 45);
+      ctx.fillText("E Interact · P Pause · R Reset", WIDTH - 36, 45);
 
       ctx.restore();
     }
@@ -183,13 +183,20 @@
     function drawWorldEntities(state) {
       entities.drawSkidMarks(ctx, state);
 
-      // Depth-sort boulders, crystals, and explorer by their foot Y coordinate
+      // Depth-sort boulders, interactive props, crystals, and explorer by ground Y
       const drawList = [];
 
       for (const boulder of state.boulders) {
         drawList.push({
           sortY: boulder.y + boulder.radius * 0.4,
           draw: () => entities.drawBoulder(ctx, boulder),
+        });
+      }
+
+      for (const prop of state.props) {
+        drawList.push({
+          sortY: prop.y + 10,
+          draw: () => entities.drawProp(ctx, prop, state),
         });
       }
 
@@ -211,6 +218,10 @@
       }
 
       entities.drawParticles(ctx, state);
+      if (state.phase === PHASES.PLAYING) {
+        entities.drawInteractPrompt(ctx, state);
+        entities.drawActiveMessage(ctx, state);
+      }
     }
 
     function render(state) {

@@ -43,6 +43,12 @@
       initialCount: 5,
       radius: 14,
       points: 10,
+      chestBonus: 25,
+    }),
+
+    INTERACTION: Object.freeze({
+      range: 74,
+      messageDuration: 2.8,
     }),
 
     SNOW: Object.freeze({

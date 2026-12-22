@@ -27,17 +27,34 @@
     let fpsSamples = 0;
     let fpsTimer = 0;
 
-    function startPlay() {
-      if (state.phase === PHASES.TITLE) {
+    function handleStartOrConfirm() {
+      if (state.phase === PHASES.TITLE || state.phase === PHASES.PAUSED) {
         setPhase(state, PHASES.PLAYING);
-      } else if (state.phase === PHASES.PAUSED) {
+      } else if (state.phase === PHASES.PLAYING) {
+        entities.interactWithNearby(state);
+      }
+    }
+
+    function handleInteract() {
+      if (state.phase === PHASES.PLAYING) {
+        entities.interactWithNearby(state);
+      } else if (state.phase === PHASES.TITLE) {
         setPhase(state, PHASES.PLAYING);
+      }
+    }
+
+    function handleCanvasClick() {
+      if (state.phase === PHASES.TITLE || state.phase === PHASES.PAUSED) {
+        setPhase(state, PHASES.PLAYING);
+      } else if (state.phase === PHASES.PLAYING && state.nearbyPropId) {
+        entities.interactWithNearby(state);
       }
     }
 
     function togglePause() {
       if (state.phase === PHASES.PLAYING) {
         setPhase(state, PHASES.PAUSED);
+        input.clear();
       } else if (state.phase === PHASES.PAUSED) {
         setPhase(state, PHASES.PLAYING);
       }
@@ -46,6 +63,7 @@
     function resetRun() {
       resetRunState(state, true);
       entities.initWorldObjects(state);
+      input.clear();
       setPhase(state, PHASES.PLAYING);
     }
 
@@ -57,10 +75,11 @@
 
     const input = createInput(canvas, {
       onMoveStart: startFromMove,
-      onStartOrConfirm: startPlay,
+      onInteract: handleInteract,
+      onStartOrConfirm: handleStartOrConfirm,
       onTogglePause: togglePause,
       onReset: resetRun,
-      onCanvasClick: startPlay,
+      onCanvasClick: handleCanvasClick,
     });
 
     function onResize() {
@@ -133,9 +152,10 @@
       state,
       start,
       destroy,
-      startPlay,
+      startPlay: handleStartOrConfirm,
       togglePause,
       resetRun,
+      interact: handleInteract,
     };
   };
 })();

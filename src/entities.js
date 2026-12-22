@@ -3,7 +3,18 @@
 
   const AlpineGame = (window.AlpineGame = window.AlpineGame || {});
   const { CONFIG, environment } = AlpineGame;
-  const { ICEFIELD, PLAYER, CRYSTALS, COLORS } = CONFIG;
+  const { ICEFIELD, PLAYER, CRYSTALS, INTERACTION, COLORS } = CONFIG;
+
+  const SNOWMAN_LINES = [
+    "Stay cozy, explorer!",
+    "What a crisp winter day!",
+    "Try lighting the camp brazier!",
+  ];
+
+  const SIGNPOST_LINES = [
+    "Glacier Pass · Collect crystals!",
+    "Press E near objects to interact.",
+  ];
 
   function initWorldObjects(state) {
     // Chunky frosted cartoon ice-boulders forming inviting sightlines across the basin
@@ -14,6 +25,58 @@
       { x: 862, y: 548, radius: 29, seed: 4 },
     ];
 
+    // Solid interactive alpine props framing the glacier entrance & flanks
+    state.props = [
+      {
+        id: "signpost",
+        type: "signpost",
+        x: 544,
+        y: 332,
+        radius: 15,
+        solid: true,
+        label: "Read",
+        talkIndex: 0,
+        bounce: 0,
+      },
+      {
+        id: "brazier",
+        type: "brazier",
+        x: 736,
+        y: 332,
+        radius: 19,
+        solid: true,
+        lit: false,
+        label: "Light",
+        bounce: 0,
+      },
+      {
+        id: "snowman",
+        type: "snowman",
+        x: 216,
+        y: 476,
+        radius: 22,
+        solid: true,
+        label: "Greet",
+        talkIndex: 0,
+        waveTimer: 0,
+        bounce: 0,
+      },
+      {
+        id: "chest",
+        type: "chest",
+        x: 1064,
+        y: 476,
+        radius: 23,
+        solid: true,
+        opened: false,
+        label: "Open",
+        bounce: 0,
+      },
+    ];
+
+    state.nearbyPropId = null;
+    state.activeMessage = null;
+
     state.crystals = [];
     for (let i = 0; i < CRYSTALS.initialCount; i += 1) {
       spawnCrystal(state);
@@ -22,10 +85,35 @@
 
   function getBoulderCollider(boulder) {
     return {
+      source: "boulder",
       x: boulder.x,
       y: boulder.y + boulder.radius * 0.14,
       radius: boulder.radius * 0.9,
+      bounce: 0.46,
     };
+  }
+
+  function getPropCollider(prop) {
+    return {
+      source: prop.id,
+      x: prop.x,
+      y: prop.y + 4,
+      radius: prop.radius,
+      bounce: 0.34,
+    };
+  }
+
+  function getSolidColliders(state) {
+    const list = [];
+    for (const boulder of state.boulders) {
+      list.push(getBoulderCollider(boulder));
+    }
+    for (const prop of state.props) {
+      if (prop.solid) {
+        list.push(getPropCollider(prop));
+      }
+    }
+    return list;
   }
 
   function getPlayerCollider(player) {
@@ -38,7 +126,6 @@
 
   function clampPlayerToPlayableArea(player) {
     const colY = player.y + player.colliderOffsetY;
-    // Extra small top pad keeps the character's hood crisp below the north cliff overhang
     const bound = environment.clampPointToIcefield(player.x, colY, player.radius + 4);
     const minTopY = ICEFIELD.y + player.radius + 10;
 
@@ -65,11 +152,10 @@
 
   function isPositionClear(state, x, y, clearance) {
     const clamped = environment.clampPointToIcefield(x, y, clearance + 22);
-    if (clamped.hit || y < ICEFIELD.y + clearance + 26) return false;
+    if (clamped.hit || y < ICEFIELD.y + clearance + 28) return false;
 
-    for (const boulder of state.boulders) {
-      const bc = getBoulderCollider(boulder);
-      if (Math.hypot(x - bc.x, y - bc.y) < bc.radius + clearance + 18) {
+    for (const col of getSolidColliders(state)) {
+      if (Math.hypot(x - col.x, y - col.y) < col.radius + clearance + 20) {
         return false;
       }
     }
@@ -94,7 +180,7 @@
     let x = PLAYER.spawnX;
     let y = PLAYER.spawnY - 88;
 
-    for (let attempt = 0; attempt < 50; attempt += 1) {
+    for (let attempt = 0; attempt < 60; attempt += 1) {
       const rx = ICEFIELD.x + padX + Math.random() * (ICEFIELD.width - padX * 2);
       const ry = ICEFIELD.y + padY + Math.random() * (ICEFIELD.height - padY * 2);
       if (isPositionClear(state, rx, ry, CRYSTALS.radius)) {
@@ -123,8 +209,8 @@
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
         size: 2.5 + Math.random() * 3.6,
-        life: 0.3 + Math.random() * 0.3,
-        maxLife: 0.6,
+        life: 0.3 + Math.random() * 0.32,
+        maxLife: 0.62,
         color,
       });
     }
@@ -147,40 +233,48 @@
     }
   }
 
+  function showMessage(state, prop, text) {
+    state.activeMessage = {
+      x: prop.x,
+      y: prop.y - 54,
+      text,
+      life: INTERACTION.messageDuration,
+      maxLife: INTERACTION.messageDuration,
+    };
+  }
+
   function applyCollisionImpact(state, player, nx, ny, impactX, impactY, bounce, source) {
     const vn = player.vx * nx + player.vy * ny;
     if (vn < 0) {
-      // Remove inward component and add soft rebound so sliding along edges stays buttery smooth
       player.vx -= (1 + bounce) * vn * nx;
       player.vy -= (1 + bounce) * vn * ny;
 
       const impactSpeed = Math.abs(vn);
       if (impactSpeed > 75 && player.bumpCooldown <= 0) {
         player.bumpCooldown = 0.16;
-        player.bumpFlash = source === "boulder" ? 0.9 : 0.4;
+        player.bumpFlash = source === "boundary" ? 0.35 : 0.78;
         player.squashX = Math.abs(nx) > Math.abs(ny) ? 0.84 : 1.14;
         player.squashY = Math.abs(nx) > Math.abs(ny) ? 1.14 : 0.84;
-        state.screenShake = Math.min(4, impactSpeed * 0.014);
-        emitBurst(state, impactX, impactY, source === "boulder" ? 8 : 6, "#eef9ff", 30, 105);
+        state.screenShake = Math.min(3.8, impactSpeed * 0.013);
+        emitBurst(state, impactX, impactY, source === "boundary" ? 6 : 8, "#eef9ff", 30, 105);
       }
     }
     player.lastCollision = { source, nx, ny, x: impactX, y: impactY };
   }
 
-  // Multi-pass iterative collision resolver prevents tunneling or getting wedged between rocks & banks
+  // Multi-pass iterative collision resolver handles all solid obstacles + shoreline cleanly
   function resolvePlayerCollisions(state) {
     const player = state.player;
+    const solids = getSolidColliders(state);
     player.lastCollision = null;
 
     for (let pass = 0; pass < PLAYER.collisionPasses; pass += 1) {
-      // 1. Frosted boulder circular colliders
-      for (const boulder of state.boulders) {
+      for (const col of solids) {
         const pc = getPlayerCollider(player);
-        const bc = getBoulderCollider(boulder);
-        const dx = pc.x - bc.x;
-        const dy = pc.y - bc.y;
+        const dx = pc.x - col.x;
+        const dy = pc.y - col.y;
         const dist = Math.hypot(dx, dy);
-        const minDist = pc.radius + bc.radius;
+        const minDist = pc.radius + col.radius;
 
         if (dist < minDist) {
           const nx = dist > 0.0001 ? dx / dist : 0;
@@ -195,16 +289,15 @@
               player,
               nx,
               ny,
-              bc.x + nx * bc.radius,
-              bc.y + ny * bc.radius,
-              0.46,
-              "boulder"
+              col.x + nx * col.radius,
+              col.y + ny * col.radius,
+              col.bounce,
+              col.source
             );
           }
         }
       }
 
-      // 2. Rounded icefield shoreline playable-area boundary
       const bound = clampPlayerToPlayableArea(player);
       if (bound.hit && pass === 0) {
         applyCollisionImpact(
@@ -221,13 +314,119 @@
     }
   }
 
+  function collectCrystal(state, index) {
+    const crystal = state.crystals[index];
+    state.score += CRYSTALS.points;
+    state.crystalsCollected += 1;
+    if (state.score > state.bestScore) {
+      state.bestScore = state.score;
+    }
+    state.player.squashX = 1.16;
+    state.player.squashY = 0.86;
+    emitBurst(state, crystal.x, crystal.y, 12, COLORS.crystalLight, 55, 170);
+    emitBurst(state, crystal.x, crystal.y, 6, COLORS.crystalCore, 30, 100);
+    state.crystals.splice(index, 1);
+    spawnCrystal(state);
+  }
+
+  function updateNearbyInteractable(state) {
+    const pc = getPlayerCollider(state.player);
+    let bestProp = null;
+    let bestDist = INTERACTION.range;
+
+    for (const prop of state.props) {
+      const d = Math.hypot(pc.x - prop.x, pc.y - (prop.y + 4));
+      if (d <= bestDist + prop.radius * 0.45) {
+        bestDist = d;
+        bestProp = prop;
+      }
+    }
+
+    state.nearbyPropId = bestProp ? bestProp.id : null;
+    return bestProp;
+  }
+
+  function interactWithNearby(state) {
+    const prop = state.props.find((p) => p.id === state.nearbyPropId);
+    if (prop) {
+      prop.bounce = 1;
+      state.player.squashX = 1.1;
+      state.player.squashY = 0.9;
+
+      if (prop.type === "signpost") {
+        const line = SIGNPOST_LINES[prop.talkIndex % SIGNPOST_LINES.length];
+        prop.talkIndex += 1;
+        showMessage(state, prop, line);
+        emitBurst(state, prop.x, prop.y - 18, 6, "#ffffff", 22, 62);
+        return { interacted: true, id: prop.id };
+      }
+
+      if (prop.type === "brazier") {
+        prop.lit = !prop.lit;
+        prop.label = prop.lit ? "Douse" : "Light";
+        if (prop.lit) {
+          emitBurst(state, prop.x, prop.y - 18, 12, "#ffd25c", 35, 110);
+          showMessage(state, prop, "Camp brazier lit!");
+        } else {
+          emitBurst(state, prop.x, prop.y - 18, 8, "#dceef8", 22, 65);
+          showMessage(state, prop, "Brazier extinguished.");
+        }
+        return { interacted: true, id: prop.id };
+      }
+
+      if (prop.type === "snowman") {
+        prop.waveTimer = 1.5;
+        const line = SNOWMAN_LINES[prop.talkIndex % SNOWMAN_LINES.length];
+        prop.talkIndex += 1;
+        emitBurst(state, prop.x, prop.y - 24, 10, "#ffffff", 28, 90);
+        showMessage(state, prop, line);
+        return { interacted: true, id: prop.id };
+      }
+
+      if (prop.type === "chest") {
+        if (!prop.opened) {
+          prop.opened = true;
+          prop.label = "Peek";
+          state.score += CRYSTALS.chestBonus;
+          if (state.score > state.bestScore) {
+            state.bestScore = state.score;
+          }
+          emitBurst(state, prop.x, prop.y - 14, 16, "#ffd86b", 48, 145);
+          emitBurst(state, prop.x, prop.y - 14, 10, COLORS.crystalLight, 40, 120);
+          showMessage(state, prop, `Found +${CRYSTALS.chestBonus} bonus crystals!`);
+        } else {
+          emitBurst(state, prop.x, prop.y - 12, 6, "#dff8ff", 22, 60);
+          showMessage(state, prop, "Chest is already open!");
+        }
+        return { interacted: true, id: prop.id };
+      }
+    }
+
+    // Fallback: allow E/Space to snag a nearby glacier crystal smoothly
+    const pc = getPlayerCollider(state.player);
+    let nearestIdx = -1;
+    let nearestDist = INTERACTION.range;
+    for (let i = 0; i < state.crystals.length; i += 1) {
+      const c = state.crystals[i];
+      const d = Math.hypot(pc.x - c.x, pc.y - c.y);
+      if (d < nearestDist) {
+        nearestDist = d;
+        nearestIdx = i;
+      }
+    }
+    if (nearestIdx !== -1) {
+      collectCrystal(state, nearestIdx);
+      return { interacted: true, id: "crystal" };
+    }
+
+    return { interacted: false, id: null };
+  }
+
   function updateBlinkAndRelax(player, dt) {
-    // Relax squash & stretch smoothly back to neutral
     const spring = Math.min(1, dt * 14);
     player.squashX += (1 - player.squashX) * spring;
     player.squashY += (1 - player.squashY) * spring;
 
-    // Gentle periodic cartoon blink
     player.blinkTimer -= dt;
     if (player.blinkTimer <= 0) {
       if (player.isBlinking) {
@@ -271,7 +470,6 @@
     player.bumpCooldown = Math.max(0, player.bumpCooldown - dt);
     updateBlinkAndRelax(player, dt);
 
-    // Crisp responsive acceleration with gentle snow/ice glide momentum
     const hasInput = move.x !== 0 || move.y !== 0;
     if (hasInput) {
       player.vx += move.x * PLAYER.acceleration * dt;
@@ -304,7 +502,6 @@
       player.stride = player.walkCycle;
       player.bob = -Math.abs(Math.sin(player.walkCycle)) * 3.8 * player.moveBlend;
 
-      // Subtle alternating footstep boot prints & snow puffs
       const stepFreq = Math.max(0.14, PLAYER.stepInterval * (PLAYER.maxSpeed / Math.max(120, speed)));
       player.stepTimer += dt;
       if (player.stepTimer >= stepFreq) {
@@ -333,12 +530,46 @@
       player.stepTimer = 0;
     }
 
-    // Move player & solve all collisions cleanly
-    player.x += player.vx * dt;
-    player.y += player.vy * dt;
-    resolvePlayerCollisions(state);
+    // Sub-stepped movement so player never tunnels through thin solid obstacles
+    const moveDist = Math.hypot(player.vx * dt, player.vy * dt);
+    const subSteps = Math.max(1, Math.ceil(moveDist / (player.radius * 0.45)));
+    const subDt = dt / subSteps;
+    for (let s = 0; s < subSteps; s += 1) {
+      player.x += player.vx * subDt;
+      player.y += player.vy * subDt;
+      resolvePlayerCollisions(state);
+    }
 
-    // Crystal collection & instant respawn
+    // Update nearby interactable prop prompt & prop animations
+    updateNearbyInteractable(state);
+    for (const prop of state.props) {
+      prop.bounce = Math.max(0, prop.bounce - dt * 4.5);
+      if (prop.type === "snowman" && prop.waveTimer > 0) {
+        prop.waveTimer = Math.max(0, prop.waveTimer - dt);
+      }
+      if (prop.type === "brazier" && prop.lit && Math.random() < dt * 7) {
+        state.particles.push({
+          x: prop.x + (Math.random() - 0.5) * 10,
+          y: prop.y - 22,
+          vx: (Math.random() - 0.5) * 18,
+          vy: -26 - Math.random() * 24,
+          size: 2.2 + Math.random() * 2,
+          life: 0.45 + Math.random() * 0.25,
+          maxLife: 0.7,
+          color: Math.random() > 0.4 ? "#ffd86b" : "#ff994d",
+        });
+      }
+    }
+
+    // Decay floating interaction speech bubble
+    if (state.activeMessage) {
+      state.activeMessage.life -= dt;
+      if (state.activeMessage.life <= 0) {
+        state.activeMessage = null;
+      }
+    }
+
+    // Crystal collection on touch & instant respawn
     const pc = getPlayerCollider(player);
     for (let i = state.crystals.length - 1; i >= 0; i -= 1) {
       const crystal = state.crystals[i];
@@ -346,18 +577,7 @@
 
       const dist = Math.hypot(pc.x - crystal.x, pc.y - crystal.y);
       if (dist < pc.radius + crystal.radius + 6) {
-        state.score += CRYSTALS.points;
-        state.crystalsCollected += 1;
-        if (state.score > state.bestScore) {
-          state.bestScore = state.score;
-        }
-        // Happy little jump-squash on pickup!
-        player.squashX = 1.16;
-        player.squashY = 0.86;
-        emitBurst(state, crystal.x, crystal.y, 12, COLORS.crystalLight, 55, 170);
-        emitBurst(state, crystal.x, crystal.y, 6, COLORS.crystalCore, 30, 100);
-        state.crystals.splice(i, 1);
-        spawnCrystal(state);
+        collectCrystal(state, i);
       }
     }
 
@@ -369,7 +589,7 @@
       }
     }
 
-    // Update snow/sparkle particles
+    // Update snow/sparkle/ember particles
     for (let i = state.particles.length - 1; i >= 0; i -= 1) {
       const p = state.particles[i];
       p.life -= dt;
@@ -400,6 +620,376 @@
       ctx.fill();
       ctx.restore();
     }
+    ctx.restore();
+  }
+
+  function drawInteractHighlight(ctx, prop, elapsed) {
+    const pulse = 0.5 + Math.sin(elapsed * 5.2) * 0.5;
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 224, 118, ${0.55 + pulse * 0.4})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(prop.x, prop.y + 8, prop.radius + 8 + pulse * 3, (prop.radius + 8) * 0.52, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawProp(ctx, prop, state) {
+    const isNearby = state.nearbyPropId === prop.id;
+    const bounceY = -Math.sin(prop.bounce * Math.PI) * 7;
+
+    if (isNearby) {
+      drawInteractHighlight(ctx, prop, state.elapsed);
+    }
+
+    ctx.save();
+    ctx.translate(prop.x, prop.y + bounceY);
+
+    if (prop.type === "signpost") {
+      // Shadow
+      ctx.fillStyle = "rgba(32, 84, 120, 0.28)";
+      ctx.beginPath();
+      ctx.ellipse(0, 12 - bounceY, 15, 5.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Wooden post
+      ctx.fillStyle = "#7a5136";
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.roundRect(-4.5, -28, 9, 40, 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Pointing arrow board
+      ctx.fillStyle = "#b98558";
+      ctx.beginPath();
+      ctx.moveTo(-18, -28);
+      ctx.lineTo(13, -28);
+      ctx.lineTo(22, -20);
+      ctx.lineTo(13, -12);
+      ctx.lineTo(-18, -12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Cute plank lines
+      ctx.strokeStyle = "#7a5136";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-12, -22);
+      ctx.lineTo(9, -22);
+      ctx.moveTo(-10, -17);
+      ctx.lineTo(12, -17);
+      ctx.stroke();
+
+      // Plush snow cap on arrow sign
+      ctx.fillStyle = COLORS.snowHighlight;
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-19, -28);
+      ctx.quadraticCurveTo(-4, -36, 15, -28);
+      ctx.quadraticCurveTo(0, -24, -19, -28);
+      ctx.fill();
+      ctx.stroke();
+    } else if (prop.type === "brazier") {
+      // Warm light pool when lit
+      if (prop.lit) {
+        const flicker = 0.9 + Math.sin(state.elapsed * 9) * 0.1;
+        const glow = ctx.createRadialGradient(0, -18, 4, 0, -18, 86 * flicker);
+        glow.addColorStop(0, "rgba(255, 220, 112, 0.56)");
+        glow.addColorStop(0.5, "rgba(255, 168, 76, 0.2)");
+        glow.addColorStop(1, "rgba(255, 168, 76, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, -18, 86 * flicker, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Shadow
+      ctx.fillStyle = "rgba(32, 84, 120, 0.28)";
+      ctx.beginPath();
+      ctx.ellipse(0, 12 - bounceY, 19, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Stone base bowl
+      ctx.fillStyle = "#5a748a";
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.roundRect(-14, -4, 28, 16, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      // Iron fire dish
+      ctx.fillStyle = "#2d4356";
+      ctx.beginPath();
+      ctx.ellipse(0, -8, 17, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      if (prop.lit) {
+        const sway = Math.sin(state.elapsed * 12) * 3;
+        // Outer orange flame
+        ctx.fillStyle = "#ff853d";
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-10, -8);
+        ctx.quadraticCurveTo(-12, -26, sway, -34);
+        ctx.quadraticCurveTo(12, -26, 10, -8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Bright golden core flame
+        ctx.fillStyle = "#ffe575";
+        ctx.beginPath();
+        ctx.moveTo(-5, -9);
+        ctx.quadraticCurveTo(-4, -20, sway * 0.6, -25);
+        ctx.quadraticCurveTo(5, -19, 5, -9);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // Frosted charcoal mound + snow tuft
+        ctx.fillStyle = "#88b2cc";
+        ctx.beginPath();
+        ctx.ellipse(0, -10, 10, 4.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#f2faff";
+        ctx.beginPath();
+        ctx.ellipse(-2, -12, 6, 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (prop.type === "snowman") {
+      // Shadow
+      ctx.fillStyle = "rgba(32, 84, 120, 0.28)";
+      ctx.beginPath();
+      ctx.ellipse(0, 13 - bounceY, 21, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const waveAngle = prop.waveTimer > 0 ? Math.sin(state.elapsed * 16) * 0.5 : 0;
+
+      // Twig arms
+      ctx.strokeStyle = "#6e472d";
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-14, -10);
+      ctx.lineTo(-27, -22 + waveAngle * 14);
+      ctx.moveTo(14, -10);
+      ctx.lineTo(27, -20 - waveAngle * 16);
+      ctx.stroke();
+
+      // Bottom snowball
+      ctx.fillStyle = "#f8fdff";
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, -2, 16.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Coal buttons
+      ctx.fillStyle = COLORS.ink;
+      ctx.beginPath();
+      ctx.arc(0, -6, 2, 0, Math.PI * 2);
+      ctx.arc(0, 2, 2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Cozy blue scarf
+      ctx.fillStyle = "#3ba9d6";
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(-11, -18, 22, 6, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.roundRect(4, -15, 6, 12, 2.5);
+      ctx.fill();
+      ctx.stroke();
+
+      // Head snowball
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, -26, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Cute eyes & carrot nose
+      ctx.fillStyle = COLORS.ink;
+      ctx.beginPath();
+      ctx.arc(-4.2, -28.5, 1.8, 0, Math.PI * 2);
+      ctx.arc(4.2, -28.5, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#ff853d";
+      ctx.beginPath();
+      ctx.moveTo(0, -26);
+      ctx.lineTo(10, -23.5);
+      ctx.lineTo(0, -22);
+      ctx.closePath();
+      ctx.fill();
+
+      // Tiny cartoon top hat
+      ctx.fillStyle = "#264159";
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(-13, -38, 26, 4.5, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.roundRect(-8.5, -50, 17, 13, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#ee5a45";
+      ctx.fillRect(-8, -42, 16, 3.2);
+    } else if (prop.type === "chest") {
+      // Shadow
+      ctx.fillStyle = "rgba(32, 84, 120, 0.3)";
+      ctx.beginPath();
+      ctx.ellipse(0, 14 - bounceY, 23, 8.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Base chest box
+      ctx.fillStyle = "#8c5b38";
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.roundRect(-20, -6, 40, 20, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Brass straps
+      ctx.fillStyle = "#e8bc52";
+      ctx.fillRect(-13, -6, 5, 20);
+      ctx.fillRect(8, -6, 5, 20);
+
+      if (prop.opened) {
+        // Warm glowing interior + open tilted lid
+        ctx.fillStyle = "#3c2718";
+        ctx.fillRect(-18, -10, 36, 6);
+        ctx.fillStyle = "#78ebff";
+        ctx.beginPath();
+        ctx.ellipse(0, -8, 12, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#a36d45";
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.roundRect(-21, -24, 42, 13, 5);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // Closed curved chest lid with snow dusting
+        ctx.fillStyle = "#a36d45";
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.roundRect(-21, -17, 42, 13, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        // Brass lock clasp
+        ctx.fillStyle = "#ffd86b";
+        ctx.beginPath();
+        ctx.roundRect(-4.5, -8, 9, 8, 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Snow cap on lid
+        ctx.fillStyle = COLORS.snowHighlight;
+        ctx.beginPath();
+        ctx.ellipse(-6, -15, 11, 4, -0.05, 0, Math.PI * 2);
+        ctx.ellipse(9, -15.5, 8, 3.5, 0.08, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  function drawInteractPrompt(ctx, state) {
+    if (!state.nearbyPropId) return;
+    const prop = state.props.find((p) => p.id === state.nearbyPropId);
+    if (!prop) return;
+
+    const bob = Math.sin(state.elapsed * 5.6) * 3;
+    const px = prop.x;
+    const py = prop.y - (prop.type === "snowman" ? 66 : prop.type === "signpost" ? 50 : 48) + bob;
+    const text = prop.label;
+
+    ctx.save();
+    ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
+    const textW = ctx.measureText(text).width;
+    const pillW = textW + 38;
+    const pillH = 26;
+
+    // Shadow
+    ctx.fillStyle = "rgba(12, 30, 48, 0.36)";
+    ctx.beginPath();
+    ctx.roundRect(px - pillW / 2, py - pillH / 2 + 2, pillW, pillH, 13);
+    ctx.fill();
+
+    // Pill body
+    ctx.fillStyle = "rgba(22, 50, 74, 0.9)";
+    ctx.strokeStyle = "#ffd86b";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(px - pillW / 2, py - pillH / 2, pillW, pillH, 13);
+    ctx.fill();
+    ctx.stroke();
+
+    // [E] keycap badge
+    ctx.fillStyle = "#ffd86b";
+    ctx.beginPath();
+    ctx.roundRect(px - pillW / 2 + 5, py - 9, 18, 18, 5);
+    ctx.fill();
+
+    ctx.fillStyle = COLORS.ink;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = '800 11px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText("E", px - pillW / 2 + 14, py + 0.5);
+
+    ctx.fillStyle = "#f6fcff";
+    ctx.textAlign = "left";
+    ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(text, px - pillW / 2 + 29, py + 0.5);
+    ctx.restore();
+  }
+
+  function drawActiveMessage(ctx, state) {
+    const msg = state.activeMessage;
+    if (!msg) return;
+
+    const fade = Math.min(1, msg.life / 0.45);
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+    const w = Math.max(120, ctx.measureText(msg.text).width + 28);
+    const h = 34;
+    const x = Math.max(w / 2 + 18, Math.min(CONFIG.WIDTH - w / 2 - 18, msg.x));
+    const y = Math.max(92, msg.y - 16 - (1 - fade) * 6);
+
+    ctx.fillStyle = "rgba(18, 42, 64, 0.9)";
+    ctx.strokeStyle = "#d8f2ff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y - h / 2, w, h, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f6fcff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(msg.text, x, y + 0.5);
     ctx.restore();
   }
 
@@ -502,13 +1092,11 @@
     ctx.translate(crystal.x, crystal.y);
     ctx.scale(scale, scale);
 
-    // Grounded soft oval shadow on ice
     ctx.fillStyle = "rgba(22, 80, 118, 0.26)";
     ctx.beginPath();
     ctx.ellipse(0, 15, 12 - bob * 0.35, 5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Vibrant cartoon aura halo
     const glow = ctx.createRadialGradient(0, bob, 3, 0, bob, 29 * pulse);
     glow.addColorStop(0, "rgba(120, 238, 255, 0.65)");
     glow.addColorStop(0.55, "rgba(56, 200, 240, 0.2)");
@@ -520,7 +1108,6 @@
 
     ctx.translate(0, bob);
 
-    // Main faceted glacier gem body
     ctx.beginPath();
     ctx.moveTo(0, -17);
     ctx.lineTo(-11, -1);
@@ -530,7 +1117,6 @@
     ctx.fillStyle = COLORS.crystalBody;
     ctx.fill();
 
-    // Shaded left facet
     ctx.beginPath();
     ctx.moveTo(0, -17);
     ctx.lineTo(-11, -1);
@@ -540,7 +1126,6 @@
     ctx.fillStyle = COLORS.crystalDeep;
     ctx.fill();
 
-    // Bright upper-right facet
     ctx.beginPath();
     ctx.moveTo(0, -17);
     ctx.lineTo(11, -1);
@@ -549,7 +1134,6 @@
     ctx.fillStyle = COLORS.crystalLight;
     ctx.fill();
 
-    // Crisp cartoon outline
     ctx.beginPath();
     ctx.moveTo(0, -17);
     ctx.lineTo(-11, -1);
@@ -561,7 +1145,6 @@
     ctx.lineJoin = "round";
     ctx.stroke();
 
-    // Glossy white gem highlight slash
     ctx.beginPath();
     ctx.moveTo(1, -12);
     ctx.lineTo(6.5, -2.5);
@@ -584,7 +1167,6 @@
     ctx.fill();
     ctx.stroke();
 
-    // Cute white boot cuff
     ctx.fillStyle = COLORS.playerTrim;
     ctx.beginPath();
     ctx.ellipse(0, -2.4, 4.4, 2.2, 0, 0, Math.PI * 2);
@@ -603,7 +1185,6 @@
     ctx.fill();
     ctx.stroke();
 
-    // Warm cream flap strap
     ctx.fillStyle = "#e8be7d";
     ctx.beginPath();
     ctx.roundRect(-width / 2 + 1.5, -height / 2 + 1.5, width - 3, height * 0.42, 4);
@@ -612,7 +1193,6 @@
     ctx.lineWidth = 1.4;
     ctx.stroke();
 
-    // Cute brass buckle dot
     ctx.fillStyle = COLORS.playerScarf;
     ctx.beginPath();
     ctx.arc(0, 1, 2.2, 0, Math.PI * 2);
@@ -634,14 +1214,12 @@
     ctx.save();
     ctx.translate(player.x, player.y);
 
-    // Grounded oval shadow aligned to collider feet (shrinks gently on bounce)
     const shadowScale = 1 - Math.abs(bobY) * 0.04;
     ctx.fillStyle = "rgba(28, 76, 112, 0.3)";
     ctx.beginPath();
     ctx.ellipse(0, player.colliderOffsetY + 9, 17 * shadowScale, 7.2 * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Animated stepping winter boots & legs
     const isSide = Math.abs(player.facingX) > Math.abs(player.facingY) * 0.9;
     const leftLift = Math.max(0, strideCos) * 4.8;
     const rightLift = Math.max(0, -strideCos) * 4.8;
@@ -650,7 +1228,6 @@
     const rightFootX = isSide ? -strideSin * 8.5 : 6.2;
     const rightFootY = 12 + (isSide ? -rightLift : -strideSin * 4.6 - rightLift * 0.5);
 
-    // Cute dark trouser leg joints
     ctx.strokeStyle = COLORS.playerDark;
     ctx.lineWidth = 5;
     ctx.lineCap = "round";
@@ -664,13 +1241,11 @@
     drawBoot(ctx, leftFootX, leftFootY, player.facingX, leftLift > 1.5);
     drawBoot(ctx, rightFootX, rightFootY, player.facingX, rightLift > 1.5);
 
-    // Apply bouncy torso & head transform (tilt + squash/stretch)
     ctx.save();
     ctx.translate(leanX * 0.45, bobY);
     ctx.rotate(bodyTilt);
     ctx.scale(player.squashX, player.squashY);
 
-    // Flowing bold-outlined cartoon scarf fluttering behind movement (or breeze when idle)
     const scarfDirX = speed > 18 ? -player.vx / speed : -player.facingX || -1;
     const scarfDirY = speed > 18 ? -player.vy / speed : 0.14;
     const wave1 = Math.sin(elapsed * (speed > 20 ? 11 : 4.2)) * (speed > 20 ? 3.5 : 2.2);
@@ -692,13 +1267,11 @@
     ctx.lineWidth = 4.8;
     ctx.stroke();
 
-    // Backpack peeks behind shoulder when facing side/down
     if (!facingUp && facingSide) {
       const sideSign = player.facingDir === "left" ? 1 : -1;
       drawBackpack(ctx, sideSign * 10, -2, 10, 14);
     }
 
-    // Alternating swinging mittened arms (opposite phase to legs!)
     const armSwingL = -strideSin * 6.5;
     const armSwingR = strideSin * 6.5;
     const armIdle = Math.sin(elapsed * 2.8) * 0.8;
@@ -712,14 +1285,12 @@
     ctx.fill();
     ctx.stroke();
 
-    // Puffy coral winter parka body
     const suitColor = player.bumpFlash > 0.25 ? "#fff6e0" : COLORS.playerSuit;
     ctx.fillStyle = suitColor;
     ctx.beginPath();
     ctx.ellipse(0, -2, 13.5, 12.6, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Left cel-shade crescent on parka
     if (player.bumpFlash <= 0.25) {
       ctx.save();
       ctx.clip();
@@ -736,7 +1307,6 @@
     ctx.ellipse(0, -2, 13.5, 12.6, 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Front cozy fur-lined coat trim OR back backpack when walking north/up
     if (facingUp) {
       drawBackpack(ctx, 0, -1, 16, 15);
     } else {
@@ -748,7 +1318,6 @@
       ctx.stroke();
     }
 
-    // Scarf wrap around collar
     ctx.fillStyle = COLORS.playerScarf;
     ctx.strokeStyle = COLORS.ink;
     ctx.lineWidth = 1.9;
@@ -757,7 +1326,6 @@
     ctx.fill();
     ctx.stroke();
 
-    // Fluffy white hood trim
     ctx.fillStyle = COLORS.playerTrim;
     ctx.beginPath();
     ctx.arc(0, -14.5, 11, 0, Math.PI * 2);
@@ -766,14 +1334,12 @@
     ctx.lineWidth = 2.2;
     ctx.stroke();
 
-    // Navy knit beanie crown
     ctx.fillStyle = COLORS.playerDark;
     ctx.beginPath();
     ctx.arc(0, -16, 8.6, 0, Math.PI * 2);
     ctx.fill();
 
-    // Cute gently lagging pom-pom on top of beanie
-    const pomLagX = -player.vx / PLAYER.maxSpeed * 3.2;
+    const pomLagX = (-player.vx / PLAYER.maxSpeed) * 3.2;
     const pomBounce = Math.abs(strideSin) * 1.4;
     ctx.fillStyle = COLORS.playerScarf;
     ctx.strokeStyle = COLORS.ink;
@@ -783,32 +1349,27 @@
     ctx.fill();
     ctx.stroke();
 
-    // Expressive face visible when NOT facing strictly away/north
     if (!facingUp) {
       const fx = player.facingX * 2.8;
       const fy = -14.2 + Math.max(-1.6, player.facingY * 2.2);
 
-      // Warm cartoon face oval peeking below the knit beanie
       ctx.fillStyle = "#ffe0c8";
       ctx.beginPath();
       ctx.ellipse(fx, fy + 1.8, 7.6, 5.2, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Cute rosy cheeks
       ctx.fillStyle = COLORS.playerBlush;
       ctx.beginPath();
       ctx.arc(fx - 4.8, fy + 2.8, 1.9, 0, Math.PI * 2);
       ctx.arc(fx + 4.8, fy + 2.8, 1.9, 0, Math.PI * 2);
       ctx.fill();
 
-      // Tiny warm smile
       ctx.strokeStyle = COLORS.ink;
       ctx.lineWidth = 1.3;
       ctx.beginPath();
       ctx.arc(fx, fy + 2.4, 2.1, 0.2, Math.PI - 0.2);
       ctx.stroke();
 
-      // Glossy cyan cartoon snow goggles (with subtle blink gleam!)
       ctx.fillStyle = player.isBlinking ? "#3ea2bd" : COLORS.crystalLight;
       ctx.strokeStyle = COLORS.ink;
       ctx.lineWidth = 1.8;
@@ -824,7 +1385,6 @@
         ctx.fill();
       }
     } else {
-      // Cozy knit beanie fold rib on back of head
       ctx.strokeStyle = "#365470";
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -856,10 +1416,17 @@
     initWorldObjects,
     getPlayerCollider,
     getBoulderCollider,
+    getPropCollider,
+    getSolidColliders,
     resolvePlayerCollisions,
+    updateNearbyInteractable,
+    interactWithNearby,
     updatePlayerIdle,
     updateGameplay,
     drawSkidMarks,
+    drawProp,
+    drawInteractPrompt,
+    drawActiveMessage,
     drawBoulder,
     drawCrystal,
     drawPlayer,
