@@ -54,19 +54,28 @@
   }
 
   function initPyrometers(state) {
-    const byId = Object.fromEntries(state.bridges.map((b) => [b.id, b]));
-    const nw = byId.nw_plank;
-    const sw = byId.sw_ice;
-    const ne = byId.ne_rope;
-    const se = byId.se_stone;
+    // Use fixed layout anchors matching the full 2-crevasse icefield even on gentler early levels
+    const wRefCrevasse = state.crevasses[0] || {
+      baseX: 408, halfWidth: 37, amp: 14, freq: 0.016, phase: 0.2,
+      jagAmp: 5.5, jagFreq: 0.072, jagPhase: 1.1, widthAmp: 6, widthFreq: 0.024, widthPhase: 0.4,
+    };
+    const eRefCrevasse = state.crevasses[1] || {
+      baseX: 872, halfWidth: 40, amp: 15, freq: 0.017, phase: 2.8,
+      jagAmp: 6, jagFreq: 0.068, jagPhase: 3.4, widthAmp: 6.5, widthFreq: 0.021, widthPhase: 1.9,
+    };
 
-    const wNorthBounds = hazards.getCrevasseBoundsAtY(state.crevasses[0], nw.cy);
-    const wSouthBounds = hazards.getCrevasseBoundsAtY(state.crevasses[0], sw.cy);
-    const eNorthBounds = hazards.getCrevasseBoundsAtY(state.crevasses[1], ne.cy);
-    const eSouthBounds = hazards.getCrevasseBoundsAtY(state.crevasses[1], se.cy);
+    const nw = { id: "nw_plank", cy: 358 };
+    const sw = { id: "sw_ice", cy: 548 };
+    const ne = { id: "ne_rope", cy: 368 };
+    const se = { id: "se_stone", cy: 556 };
+
+    const wNorthBounds = hazards.getCrevasseBoundsAtY(wRefCrevasse, nw.cy);
+    const wSouthBounds = hazards.getCrevasseBoundsAtY(wRefCrevasse, sw.cy);
+    const eNorthBounds = hazards.getCrevasseBoundsAtY(eRefCrevasse, ne.cy);
+    const eSouthBounds = hazards.getCrevasseBoundsAtY(eRefCrevasse, se.cy);
 
     // 4 visually distinct pyrometer assemblies with thermal regulation & safe bands
-    const assemblies = [
+    let assemblies = [
       {
         id: "nw_pyro",
         bridgeId: nw.id,
@@ -202,6 +211,20 @@
         ],
       },
     ];
+
+    // Apply level-based assembly filtering & simpler 2-filament starter puzzles on Level 1
+    const lvl = state.levelConfig;
+    if (lvl) {
+      const allowedIds = new Set(lvl.assemblyIds);
+      assemblies = assemblies.filter((asm) => allowedIds.has(asm.id));
+      if (lvl.simpleFilaments) {
+        for (const asm of assemblies) {
+          asm.colors = asm.colors.slice(0, 2);
+          const colorSet = new Set(asm.colors);
+          asm.nodes = asm.nodes.filter((n) => colorSet.has(n.colorKey));
+        }
+      }
+    }
 
     for (const asm of assemblies) {
       asm.sockets = makeSockets(asm, asm.colors);
@@ -399,6 +422,10 @@
       state.score += PYROMETERS.assemblyBonus;
       if (state.score > state.bestScore) state.bestScore = state.score;
       asm.bounce = 1;
+      if (state.audio) {
+        const allDone = state.pyrometers.every((a) => a.calibrated);
+        state.audio.playCalibrationSuccess(allDone);
+      }
       emitBurst(state, asm.x, asm.y - 12, 16, asm.accentColor, 48, 150);
       emitBurst(state, asm.x, asm.y - 12, 8, "#33d982", 30, 100);
       showMessage(
@@ -449,6 +476,7 @@
 
       const justCalibrated = refreshAssemblyStatus(state, asm, emitBurst, showMessage);
       if (!justCalibrated) {
+        if (state.audio) state.audio.playConnectSuccess();
         const linked = asm.sockets.filter((s) => s.connected).length;
         showMessage(
           state,
@@ -468,17 +496,19 @@
     socket.feedbackTimer = PYROMETERS.feedbackDuration;
     sourceNode.shake = 1;
     asm.bounce = 0.4;
-    asm.spikeOffset = Math.min(34, asm.spikeOffset + PYROMETERS.mismatchSpike);
+    const lvlSpike = state.levelConfig ? state.levelConfig.mismatchSpike : PYROMETERS.mismatchSpike;
+    asm.spikeOffset = Math.min(34, asm.spikeOffset + lvlSpike);
     asm.targetTemp = computeTargetTemp(asm);
-    asm.temp = Math.min(125, asm.temp + PYROMETERS.mismatchSpike * 0.65);
+    asm.temp = Math.min(125, asm.temp + lvlSpike * 0.65);
     state.screenShake = Math.max(state.screenShake, 3.2);
 
     const reasonText =
       sourceNode.assemblyId !== socket.assemblyId
-        ? `✕ Wrong bridge! Use ${sourceAsm.code} for ${srcColor.name} (+${PYROMETERS.mismatchSpike}°C spike)`
-        : `✕ Mismatch! ${srcColor.name} ≠ ${dstColor.name} (+${PYROMETERS.mismatchSpike}°C spike)`;
+        ? `✕ Wrong bridge! Use ${sourceAsm.code} for ${srcColor.name} (+${lvlSpike}°C spike)`
+        : `✕ Mismatch! ${srcColor.name} ≠ ${dstColor.name} (+${lvlSpike}°C spike)`;
 
     emitBurst(state, socket.x, socket.y, 10, "#ff544a", 30, 100);
+    if (state.audio) state.audio.playConnectError();
     setFeedback(state, "incorrect", sourceNode.x, sourceNode.y, socket.x, socket.y, srcColor.hex, reasonText);
     showMessage(state, { x: socket.x, y: socket.y }, reasonText);
 
@@ -504,6 +534,7 @@
     asm.targetTemp = computeTargetTemp(asm);
     asm.mode = delta < 0 ? "COOL" : "HEAT";
     const statusLabel = asm.targetTemp < asm.safeMin ? "COLD" : asm.targetTemp > asm.safeMax ? "OVERHEAT" : "SAFE";
+    if (state.audio) state.audio.playTempAdjust(delta);
     emitBurst(state, asm.x, asm.y - 16, 8, delta < 0 ? "#85e8ff" : "#ffae5c", 22, 74);
     showMessage(
       state,
@@ -561,6 +592,7 @@
         colorKey: node.colorKey,
       };
       node.pulse = 1;
+      if (state.audio) state.audio.playPickup();
       emitBurst(state, node.x, node.y, 8, fc.hex, 24, 80);
       showMessage(state, { x: node.x, y: node.y }, `Holding ${fc.name} — match ${asm.code}'s ${fc.name} socket!`);
       return { interacted: true, kind: "pickup", nodeId: node.id, assemblyId: asm.id, colorKey: node.colorKey };
@@ -649,7 +681,8 @@
 
         if (asm.thermalStatus === "overheat") {
           const excess = Math.max(1, asm.temp - asm.safeMax);
-          const damage = PYROMETERS.coreDamageRate * (1 + excess / 25) * dt;
+          const dmgRate = state.levelConfig ? state.levelConfig.coreDamageRate : PYROMETERS.coreDamageRate;
+          const damage = dmgRate * (1 + excess / 25) * dt;
           core.hp = Math.max(0, core.hp - damage);
           core.hitFlash = 0.85;
 

@@ -5,12 +5,13 @@
   const { CONFIG } = AlpineGame;
   const { WIDTH, HEIGHT, KILNS, COLORS } = CONFIG;
 
-  function makeHudLayout() {
+  function makeHudLayout(kilnCount = 3) {
+    const count = Math.max(1, kilnCount);
     const summaryW = 104;
     const cardW = 206;
     const cardH = 46;
     const gap = 10;
-    const totalW = summaryW + gap + cardW * 3 + gap * 2;
+    const totalW = summaryW + gap + cardW * count + gap * (count - 1);
     const startX = (WIDTH - totalW) / 2;
     const cardsStartX = startX + summaryW + gap;
     const y = HEIGHT - 56;
@@ -81,7 +82,13 @@
       },
     ];
 
-    const layout = makeHudLayout();
+    const lvl = state.levelConfig;
+    if (lvl) {
+      const allowedKilns = new Set(lvl.kilnIds);
+      state.kilns = state.kilns.filter((k) => allowedKilns.has(k.id));
+    }
+
+    const layout = makeHudLayout(state.kilns.length);
     state.kilns.forEach((kiln, i) => {
       kiln.controls = {
         cool: { x: kiln.x - 32, y: kiln.y - 6, radius: 8 },
@@ -143,6 +150,7 @@
 
     const now = Math.round(kiln.temp);
     const label = kiln.status === "safe" ? "SAFE" : kiln.status === "low" ? "LOW" : "HIGH";
+    if (state.audio) state.audio.playTempAdjust(delta);
     if (helpers && helpers.emitBurst) {
       helpers.emitBurst(state, kiln.x, kiln.y - 26, 7, delta < 0 ? "#85e8ff" : "#ffae52", 22, 72);
     }
@@ -210,11 +218,12 @@
     for (const kiln of state.kilns) {
       kiln.bounce = Math.max(0, kiln.bounce - dt * 4);
 
-      // Autonomous thermal drift escalates subtly as the alpine fog thickens
+      // Autonomous thermal drift escalates with level difficulty and thickening alpine fog
+      const lvlMult = state.levelConfig ? state.levelConfig.kilnDriftMult : 1;
       const fogFactor = state.fog ? 1 + state.fog.density * 0.9 : 1;
-      let drift = kiln.driftRate * fogFactor;
+      let drift = kiln.driftRate * fogFactor * lvlMult;
       if (kiln.driftMode === "wave") {
-        drift = Math.sin(state.elapsed * 0.35 + 1.2) * kiln.driftRate * 1.45 * fogFactor;
+        drift = Math.sin(state.elapsed * 0.35 + 1.2) * kiln.driftRate * 1.45 * fogFactor * lvlMult;
       }
       kiln.temp = Math.max(KILNS.minTemp, Math.min(KILNS.maxTemp, kiln.temp + drift * dt));
       kiln.trend = Math.abs(drift) < 0.25 ? 0 : drift > 0 ? 1 : -1;
@@ -441,7 +450,7 @@
 
   function drawKilnHudStrip(ctx, state) {
     if (state.phase !== "playing" && state.phase !== "paused") return;
-    const layout = makeHudLayout();
+    const layout = makeHudLayout(state.kilns.length);
     const stats = getKilnStats(state);
     const sumColor = stats.allSafe ? "#33d982" : stats.high > 0 ? "#ff5c4d" : "#69d4ff";
 

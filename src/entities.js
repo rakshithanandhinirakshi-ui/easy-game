@@ -316,6 +316,7 @@
     }
     state.player.squashX = 1.16;
     state.player.squashY = 0.86;
+    if (state.audio) state.audio.playCrystalPickup();
     emitBurst(state, crystal.x, crystal.y, 12, COLORS.crystalLight, 55, 170);
     emitBurst(state, crystal.x, crystal.y, 6, COLORS.crystalCore, 30, 100);
     state.crystals.splice(index, 1);
@@ -382,6 +383,10 @@
       prop.bounce = 1;
       state.player.squashX = 1.1;
       state.player.squashY = 0.9;
+      if (state.audio) {
+        if (prop.type === "chest" && !prop.opened) state.audio.playCalibrationSuccess(false);
+        else state.audio.playInteractProp();
+      }
 
       if (prop.type === "signpost") {
         const line = SIGNPOST_LINES[prop.talkIndex % SIGNPOST_LINES.length];
@@ -505,6 +510,7 @@
       targetY: player.y + 44,
     };
     state.screenShake = 6;
+    if (state.audio) state.audio.playFallFailure();
     emitBurst(state, player.x, player.y + 6, 14, "#dff8ff", 35, 125);
   }
 
@@ -657,6 +663,9 @@
           state.skidMarks.shift();
         }
         emitFootstepPuff(state, footX, footY);
+        if (state.audio) {
+          state.audio.playFootstep(player.onIcePatch ? "ice" : player.inSlush ? "slush" : "snow");
+        }
       }
     } else {
       player.bob = Math.sin(state.elapsed * 2.8) * 0.85;
@@ -692,9 +701,38 @@
       state.phase = PHASES.GAMEOVER;
       state.failureReason = `${destroyedAsm.name} energy core destroyed by overheating!`;
       state.screenShake = 8;
+      if (state.audio) state.audio.playCoreDestroyedFailure();
       return;
     }
+    if (state.audio) {
+      const hasOverheat = state.pyrometers.some(
+        (asm) => asm.thermalStatus === "overheat" || (asm.core && asm.core.critical)
+      );
+      if (hasOverheat) {
+        state.audio.playOverheatWarning(state.elapsed);
+      }
+    }
     kilns.updateKilns(state, dt);
+
+    // Check level completion: all active pyrometers calibrated & all active kilns in SAFE range
+    const pyroStats = pyrometers.getCalibrationStats(state);
+    const kilnStats = kilns.getKilnStats(state);
+    if (
+      pyroStats.totalAssemblies > 0 &&
+      pyroStats.calibrated === pyroStats.totalAssemblies &&
+      pyroStats.overheatCount === 0 &&
+      kilnStats.allSafe
+    ) {
+      state.phase = PHASES.VICTORY;
+      state.newlyUnlockedLevel = AlpineGame.levels
+        ? AlpineGame.levels.unlockNextLevel(state)
+        : false;
+      state.heldFilament = null;
+      emitBurst(state, state.player.x, state.player.y - 16, 18, "#33d982", 42, 150);
+      emitBurst(state, state.player.x, state.player.y - 16, 14, "#ffd86b", 36, 125);
+      if (state.audio) state.audio.playCalibrationSuccess(true);
+      return;
+    }
 
     // Update nearby interactable prop or pyrometer component prompt & prop animations
     updateNearbyInteractable(state);

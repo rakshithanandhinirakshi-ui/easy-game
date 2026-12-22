@@ -1095,17 +1095,22 @@
       }
     }
 
-    // Drift fog banks naturally and gradually thicken visibility loss during active gameplay
+    // Drift fog banks naturally and gradually thicken visibility loss based on level difficulty
     const fog = state.fog;
     if (fog && fog.banks) {
+      const lvl = state.levelConfig;
+      const maxDensity = lvl ? lvl.fogMaxDensity : CONFIG.FOG.maxDensity;
+      const rampDuration = lvl ? lvl.fogRampDuration : CONFIG.FOG.rampDuration;
+      const maxWind = lvl ? lvl.fogWindPush : CONFIG.FOG.maxWindPush;
+
       if (state.phase === "playing") {
-        const progress = Math.min(1, state.runTime / CONFIG.FOG.rampDuration);
-        const swell = Math.sin(state.elapsed * 0.32) * 0.035;
+        const progress = Math.min(1, state.runTime / Math.max(10, rampDuration));
+        const swell = Math.sin(state.elapsed * 0.32) * 0.03;
         fog.density = Math.max(
           CONFIG.FOG.initialDensity,
           Math.min(
-            CONFIG.FOG.maxDensity,
-            CONFIG.FOG.initialDensity + progress * (CONFIG.FOG.maxDensity - CONFIG.FOG.initialDensity) + swell
+            maxDensity,
+            CONFIG.FOG.initialDensity + progress * (maxDensity - CONFIG.FOG.initialDensity) + swell
           )
         );
       } else if (state.phase === "title") {
@@ -1117,7 +1122,7 @@
         Math.max(0.01, CONFIG.FOG.maxDensity - CONFIG.FOG.initialDensity);
       fog.sightRadius =
         CONFIG.FOG.maxSightRadius -
-        norm * (CONFIG.FOG.maxSightRadius - CONFIG.FOG.minSightRadius);
+        Math.min(1, norm) * (CONFIG.FOG.maxSightRadius - CONFIG.FOG.minSightRadius);
 
       if (norm < 0.2) {
         fog.level = 1;
@@ -1137,7 +1142,9 @@
       }
 
       fog.windForce =
-        norm > 0.3 ? Math.sin(state.elapsed * 0.55) * (norm - 0.3) * 1.43 * CONFIG.FOG.maxWindPush : 0;
+        norm > 0.3 && maxWind > 0
+          ? Math.sin(state.elapsed * 0.55) * Math.min(1, (norm - 0.3) * 1.43) * maxWind
+          : 0;
 
       const speedMult = 1 + norm * 1.1;
       for (const bank of fog.banks) {

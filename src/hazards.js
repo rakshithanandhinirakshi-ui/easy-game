@@ -241,6 +241,26 @@
     state.fallingSnow = [];
     state.slushZones = [];
     state.snowDropTimer = 2.6;
+
+    // Filter hazards according to current level progression
+    const lvl = state.levelConfig;
+    if (lvl) {
+      const fullCrevasses = state.crevasses;
+      state.crevasses = fullCrevasses.slice(0, lvl.crevasseCount);
+      const activeCrevasseIds = new Set(state.crevasses.map((c) => c.id));
+      state.bridges = state.bridges.filter((b) => activeCrevasseIds.has(b.crevasseId));
+      state.warningStakes = state.warningStakes.filter((st) =>
+        lvl.crevasseCount === 0
+          ? false
+          : lvl.crevasseCount === 1
+            ? st.x < 640
+            : true
+      );
+      state.cornices = state.cornices.slice(0, lvl.corniceCount);
+      const activeIceIds = new Set(lvl.icePatchIds);
+      state.icePatches = state.icePatches.filter((p) => activeIceIds.has(p.id));
+      state.snowDropTimer = lvl.snowDropEnabled ? lvl.snowDropIntervalBase * 0.6 : 9999;
+    }
   }
 
   function isPointInEllipse(x, y, cx, cy, rx, ry, angle = 0) {
@@ -427,15 +447,19 @@
       }
     }
 
-    // 2. Spawn & update periodic falling snow avalanche clumps
-    state.snowDropTimer -= dt;
-    if (state.snowDropTimer <= 0) {
-      spawnFallingSnowDrop(state);
-      const normFog = state.fog ? Math.min(1, state.fog.density / CONFIG.FOG.maxDensity) : 0;
-      const baseInt =
-        HAZARDS.snowDropIntervalBase -
-        normFog * (HAZARDS.snowDropIntervalBase - HAZARDS.snowDropIntervalMin);
-      state.snowDropTimer = baseInt * (0.85 + Math.random() * 0.3);
+    // 2. Spawn & update periodic falling snow avalanche clumps (when enabled on current level)
+    const lvl = state.levelConfig;
+    if (!lvl || lvl.snowDropEnabled) {
+      state.snowDropTimer -= dt;
+      if (state.snowDropTimer <= 0) {
+        spawnFallingSnowDrop(state);
+        const maxFog = lvl ? lvl.fogMaxDensity : CONFIG.FOG.maxDensity;
+        const normFog = state.fog ? Math.min(1, state.fog.density / Math.max(0.05, maxFog)) : 0;
+        const baseIntStart = lvl ? lvl.snowDropIntervalBase : HAZARDS.snowDropIntervalBase;
+        const baseIntMin = lvl ? lvl.snowDropIntervalMin : HAZARDS.snowDropIntervalMin;
+        const baseInt = baseIntStart - normFog * (baseIntStart - baseIntMin);
+        state.snowDropTimer = baseInt * (0.85 + Math.random() * 0.3);
+      }
     }
 
     for (let i = state.fallingSnow.length - 1; i >= 0; i -= 1) {

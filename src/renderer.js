@@ -182,14 +182,18 @@
       const obj = getHudObjective(state, stats, kilnStats);
       drawCartoonPanel(446, 14, 388, 56, 14);
 
+      // OBJECTIVE panel: dynamic level badge + checklist
+      const lvlCode = state.levelConfig ? state.levelConfig.code : "L1";
+      const lvlName = state.levelConfig ? state.levelConfig.name : "Icefield";
       ctx.fillStyle = COLORS.uiMuted;
       ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = "left";
-      ctx.fillText("OBJECTIVE", 462, 22);
+      ctx.fillText(`${lvlCode} · ${lvlName.toUpperCase()}`, 462, 22);
 
-      // A / B / C / D compact assembly checklist pills
+      // Dynamic assembly checklist pills anchored cleanly on right side of objective card
+      const badgeStartX = 822 - state.pyrometers.length * 27;
       state.pyrometers.forEach((asm, idx) => {
-        const px = 716 + idx * 27;
+        const px = badgeStartX + idx * 27;
         const py = 26;
         const st = asm.thermalStatus || "cold";
         const badgeFill = asm.calibrated
@@ -252,10 +256,16 @@
 
       drawDivider(WIDTH - 204, 23, 60);
 
-      // Compact key legend
+      // Compact key legend + live audio mute state
+      const isMuted = state.audio && state.audio.isMuted();
       ctx.fillStyle = COLORS.uiMuted;
       ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
       ctx.fillText("CONTROLS", WIDTH - 192, 22);
+      ctx.fillStyle = isMuted ? "#ff8a7a" : "#78ebff";
+      ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "right";
+      ctx.fillText(isMuted ? "SFX OFF [M]" : "SFX ON [M]", WIDTH - 34, 22);
+      ctx.textAlign = "left";
       ctx.fillStyle = "#eaf6ff";
       ctx.font = '700 10.5px "Segoe UI", system-ui, sans-serif';
       ctx.fillText("WASD/Arrows · E Interact", WIDTH - 192, 36);
@@ -319,8 +329,37 @@
       ctx.fillStyle = titleGrad;
       ctx.fillText("ALPINE ICEFIELD", WIDTH / 2, 65);
 
+      // Interactive Level Selector strip (L1..L4 with locked/unlocked status)
+      if (AlpineGame.levels) {
+        const buttons = AlpineGame.levels.getTitleLevelButtons(WIDTH, HEIGHT);
+        for (const btn of buttons) {
+          const isUnlocked = btn.level <= state.unlockedLevel;
+          const isCurrent = btn.level === state.currentLevel;
+
+          ctx.fillStyle = isCurrent
+            ? "rgba(51, 217, 130, 0.9)"
+            : isUnlocked
+              ? "rgba(22, 50, 74, 0.88)"
+              : "rgba(18, 34, 48, 0.62)";
+          ctx.strokeStyle = isCurrent
+            ? "#ffffff"
+            : isUnlocked
+              ? "#78ebff"
+              : "rgba(180, 204, 224, 0.35)";
+          ctx.lineWidth = isCurrent ? 2.4 : 1.6;
+          ctx.beginPath();
+          ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 10);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = isCurrent ? COLORS.ink : isUnlocked ? "#f4fbff" : "rgba(188, 214, 232, 0.55)";
+          ctx.font = '800 12px "Segoe UI", system-ui, sans-serif';
+          ctx.fillText(isUnlocked ? btn.code : `🔒 ${btn.code}`, btn.x + btn.w / 2, btn.y + btn.h / 2 + 0.5);
+        }
+      }
+
       // Compact start prompt pill tucked near the bottom snowbank
-      const pillW = 318;
+      const pillW = 338;
       const pillH = 44;
       const pillX = (WIDTH - pillW) / 2;
       const pillY = HEIGHT - 58;
@@ -338,9 +377,10 @@
       ctx.fill();
       ctx.stroke();
 
+      const activeLvl = state.levelConfig || { code: "L1", name: "Frost Meadow" };
       ctx.fillStyle = "#f6fcff";
-      ctx.font = '700 15px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText("Use Arrow Keys, SPACE or Click to Play", WIDTH / 2, pillY + pillH / 2 + 1);
+      ctx.font = '700 14.5px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`Play ${activeLvl.code}: ${activeLvl.name} (SPACE / Click)`, WIDTH / 2, pillY + pillH / 2 + 1);
 
       ctx.restore();
     }
@@ -383,6 +423,68 @@
       vig.addColorStop(1, "rgba(18, 48, 76, 0.24)");
       ctx.fillStyle = vig;
       ctx.fillRect(0, 0, WIDTH, HEIGHT);
+      ctx.restore();
+    }
+
+    function drawVictoryOverlay(state) {
+      const totalLevels = AlpineGame.levels ? AlpineGame.levels.COUNT : 4;
+      const hasNext = state.currentLevel < totalLevels;
+      const lvlName = state.levelConfig ? `${state.levelConfig.code} · ${state.levelConfig.name}` : "Level";
+      const mins = Math.floor(state.runTime / 60);
+      const secs = Math.floor(state.runTime % 60);
+      const clock = `${mins}:${secs.toString().padStart(2, "0")}`;
+
+      ctx.save();
+      ctx.fillStyle = "rgba(8, 28, 42, 0.52)";
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+      const cardW = 416;
+      const cardH = 216;
+      const cardX = (WIDTH - cardW) / 2;
+      const cardY = (HEIGHT - cardH) / 2;
+
+      drawCartoonPanel(cardX, cardY, cardW, cardH, 20);
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      ctx.fillStyle = "#33d982";
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 4;
+      ctx.font = '900 32px "Segoe UI", system-ui, sans-serif';
+      ctx.strokeText(hasNext ? "LEVEL COMPLETE!" : "SUMMIT CLEARED!", WIDTH / 2, cardY + 46);
+      ctx.fillText(hasNext ? "LEVEL COMPLETE!" : "SUMMIT CLEARED!", WIDTH / 2, cardY + 46);
+
+      ctx.fillStyle = COLORS.uiText;
+      ctx.font = '700 15px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`${lvlName}  ·  Time ${clock}`, WIDTH / 2, cardY + 86);
+
+      ctx.fillStyle = state.newlyUnlockedLevel ? "#ffd86b" : COLORS.uiAccent;
+      ctx.font = '700 14px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(
+        state.newlyUnlockedLevel
+          ? `Level ${state.currentLevel + 1} Unlocked!  ·  Score: ${state.score}`
+          : `Score: ${state.score}  ·  Best: ${state.bestScore}`,
+        WIDTH / 2,
+        cardY + 120
+      );
+
+      // Action button pill
+      ctx.fillStyle = "#33d982";
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.roundRect(WIDTH / 2 - 138, cardY + 150, 276, 38, 19);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = '800 13.5px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(
+        hasNext ? `SPACE / Click → Level ${state.currentLevel + 1}` : "SPACE / Click → Replay L1",
+        WIDTH / 2,
+        cardY + 169.5
+      );
       ctx.restore();
     }
 
@@ -607,6 +709,8 @@
           drawPausedOverlay();
         } else if (state.phase === PHASES.GAMEOVER) {
           drawGameOverOverlay(state);
+        } else if (state.phase === PHASES.VICTORY) {
+          drawVictoryOverlay(state);
         }
       }
     }

@@ -47,6 +47,10 @@
         event.preventDefault();
       }
 
+      if (handlers.onAudioUnlock) {
+        handlers.onAudioUnlock();
+      }
+
       if (event.repeat) {
         return;
       }
@@ -78,8 +82,18 @@
         handlers.onTogglePause();
       } else if (event.code === "KeyC" && handlers.onToggleHitboxes) {
         handlers.onToggleHitboxes();
+      } else if (event.code === "KeyM" && handlers.onToggleMute) {
+        handlers.onToggleMute();
       } else if (event.code === "KeyR") {
         handlers.onReset();
+      } else if (
+        (event.code === "Digit1" ||
+          event.code === "Digit2" ||
+          event.code === "Digit3" ||
+          event.code === "Digit4") &&
+        handlers.onSelectLevel
+      ) {
+        handlers.onSelectLevel(Number(event.code.replace("Digit", "")));
       }
     }
 
@@ -95,6 +109,9 @@
 
     function onPointerDown(event) {
       canvas.focus({ preventScroll: true });
+      if (handlers.onAudioUnlock) {
+        handlers.onAudioUnlock();
+      }
       if (handlers.onCanvasClick) {
         handlers.onCanvasClick(event);
       }

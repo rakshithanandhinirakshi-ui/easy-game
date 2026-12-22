@@ -10,11 +10,19 @@
     PAUSED: "paused",
     FALLING: "falling",
     GAMEOVER: "gameover",
+    VICTORY: "victory",
   });
 
   AlpineGame.createGameState = function createGameState() {
+    const levels = AlpineGame.levels;
+    const unlockedLevel = levels ? levels.loadUnlockedLevel() : 1;
+    const currentLevel = 1;
     return {
       phase: AlpineGame.PHASES.TITLE,
+      currentLevel,
+      unlockedLevel,
+      levelConfig: levels ? levels.getLevelConfig(currentLevel) : null,
+      newlyUnlockedLevel: false,
       elapsed: 0,
       runTime: 0,
       score: 0,
@@ -124,6 +132,8 @@
     state.onBridgeId = null;
     state.fallState = null;
     state.failureReason = null;
+    state.newlyUnlockedLevel = false;
+    state.levelConfig = AlpineGame.levels ? AlpineGame.levels.getLevelConfig(state.currentLevel) : null;
     state.fog.density = CONFIG.FOG.initialDensity;
     state.fog.level = 1;
     state.fog.label = "Clear";

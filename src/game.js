@@ -17,6 +17,8 @@
   AlpineGame.createGame = function createGame(canvas) {
     const state = createGameState();
     const renderer = createRenderer(canvas);
+    const audio = AlpineGame.createAudio ? AlpineGame.createAudio() : null;
+    state.audio = audio;
 
     environment.initAmbient(state);
     entities.initWorldObjects(state);
@@ -39,11 +41,33 @@
       };
     }
 
+    function selectLevel(levelNumber) {
+      if (!AlpineGame.levels) return false;
+      if (levelNumber < 1 || levelNumber > state.unlockedLevel) return false;
+      state.currentLevel = levelNumber;
+      resetRunState(state, true);
+      entities.initWorldObjects(state);
+      input.clear();
+      setPhase(state, PHASES.PLAYING);
+      return true;
+    }
+
+    function nextLevel() {
+      if (!AlpineGame.levels) return resetRun();
+      const target = state.currentLevel < AlpineGame.levels.COUNT ? state.currentLevel + 1 : 1;
+      if (target <= state.unlockedLevel) {
+        return selectLevel(target);
+      }
+      return resetRun();
+    }
+
     function handleStartOrConfirm() {
       if (state.phase === PHASES.TITLE || state.phase === PHASES.PAUSED) {
         setPhase(state, PHASES.PLAYING);
       } else if (state.phase === PHASES.GAMEOVER) {
         resetRun();
+      } else if (state.phase === PHASES.VICTORY) {
+        nextLevel();
       } else if (state.phase === PHASES.PLAYING) {
         entities.interactWithNearby(state);
       }
@@ -56,16 +80,33 @@
         setPhase(state, PHASES.PLAYING);
       } else if (state.phase === PHASES.GAMEOVER) {
         resetRun();
+      } else if (state.phase === PHASES.VICTORY) {
+        nextLevel();
       }
     }
 
     function handleCanvasClick(event) {
-      if (state.phase === PHASES.TITLE || state.phase === PHASES.PAUSED) {
+      const pt = toCanvasCoords(event);
+      if (state.phase === PHASES.TITLE) {
+        if (pt && AlpineGame.levels) {
+          const hit = AlpineGame.levels.hitTestTitleLevel(state, pt.x, pt.y, CONFIG.WIDTH, CONFIG.HEIGHT);
+          if (hit > 0) {
+            selectLevel(hit);
+            return;
+          }
+          if (hit < 0) {
+            if (audio) audio.playConnectError();
+            return;
+          }
+        }
+        setPhase(state, PHASES.PLAYING);
+      } else if (state.phase === PHASES.PAUSED) {
         setPhase(state, PHASES.PLAYING);
       } else if (state.phase === PHASES.GAMEOVER) {
         resetRun();
+      } else if (state.phase === PHASES.VICTORY) {
+        nextLevel();
       } else if (state.phase === PHASES.PLAYING) {
-        const pt = toCanvasCoords(event);
         if (pt) {
           entities.interactAtCanvasPoint(state, pt.x, pt.y);
         } else if (state.nearbyPropId || state.nearbyComponent) {
@@ -106,13 +147,28 @@
       state.showHitboxes = !state.showHitboxes;
     }
 
+    function toggleMute() {
+      if (audio) audio.toggleMute();
+    }
+
+    function unlockAudio() {
+      if (audio) audio.unlock();
+    }
+
     const input = createInput(canvas, {
+      onAudioUnlock: unlockAudio,
       onMoveStart: startFromMove,
       onInteract: handleInteract,
       onKilnAdjust: handleKilnAdjust,
       onStartOrConfirm: handleStartOrConfirm,
       onTogglePause: togglePause,
       onToggleHitboxes: toggleHitboxes,
+      onToggleMute: toggleMute,
+      onSelectLevel: (n) => {
+        if (state.phase === PHASES.TITLE || state.phase === PHASES.VICTORY || state.phase === PHASES.GAMEOVER) {
+          selectLevel(n);
+        }
+      },
       onReset: resetRun,
       onCanvasClick: handleCanvasClick,
     });
@@ -128,6 +184,10 @@
 
       if (state.phase !== PHASES.PAUSED) {
         environment.updateAmbient(state, dt);
+      }
+
+      if (audio) {
+        audio.setAtmosphere(state.fog ? state.fog.density : 0, state.phase === PHASES.PAUSED);
       }
 
       if (state.phase === PHASES.PLAYING) {
@@ -182,16 +242,21 @@
         rafId = null;
       }
       window.removeEventListener("resize", onResize);
+      if (audio) audio.destroy();
       input.destroy();
     }
 
     return {
       state,
+      audio,
       start,
       destroy,
       startPlay: handleStartOrConfirm,
       togglePause,
+      toggleMute,
       resetRun,
+      selectLevel,
+      nextLevel,
       interact: handleInteract,
     };
   };
