@@ -60,8 +60,44 @@
 
     PYROMETERS: Object.freeze({
       interactRange: 62,
-      filamentBonus: 15,
+      filamentBonus: 20,
       assemblyBonus: 40,
+      feedbackDuration: 1.25,
+    }),
+
+    FILAMENT_COLORS: Object.freeze({
+      red: Object.freeze({
+        key: "red",
+        name: "Red",
+        code: "R",
+        hex: "#ff544a",
+        rim: "#ffd4d1",
+        dark: "#a8241d",
+      }),
+      blue: Object.freeze({
+        key: "blue",
+        name: "Blue",
+        code: "B",
+        hex: "#3d98ff",
+        rim: "#cce4ff",
+        dark: "#1952a3",
+      }),
+      green: Object.freeze({
+        key: "green",
+        name: "Green",
+        code: "G",
+        hex: "#33d982",
+        rim: "#ccffe3",
+        dark: "#167d47",
+      }),
+      yellow: Object.freeze({
+        key: "yellow",
+        name: "Yellow",
+        code: "Y",
+        hex: "#ffd13b",
+        rim: "#fff4c2",
+        dark: "#a87900",
+      }),
     }),
 
     SNOW: Object.freeze({

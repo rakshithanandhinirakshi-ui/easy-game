@@ -107,6 +107,35 @@
       ctx.textAlign = "right";
       ctx.fillText("E Interact · P Pause · R Reset", WIDTH - 36, 45);
 
+      // Compact top-center badge when player is carrying a colored filament plug
+      if (state.heldFilament) {
+        const fc = CONFIG.FILAMENT_COLORS[state.heldFilament.colorKey];
+        const bw = 186;
+        const bh = 36;
+        const bx = (WIDTH - bw) / 2;
+        const by = 24;
+        drawCartoonPanel(bx, by, bw, bh, 18);
+
+        ctx.fillStyle = fc.hex;
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(bx + 22, by + bh / 2, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = fc.key === "yellow" ? COLORS.ink : "#ffffff";
+        ctx.font = '900 9px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(fc.code, bx + 22, by + bh / 2 + 0.5);
+
+        ctx.fillStyle = COLORS.uiText;
+        ctx.textAlign = "left";
+        ctx.font = '700 12.5px "Segoe UI", system-ui, sans-serif';
+        ctx.fillText(`Holding: ${fc.name}`, bx + 38, by + bh / 2 + 0.5);
+      }
+
       ctx.restore();
     }
 

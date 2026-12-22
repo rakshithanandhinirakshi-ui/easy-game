@@ -80,6 +80,8 @@
 
     state.nearbyPropId = null;
     state.nearbyComponent = null;
+    state.heldFilament = null;
+    state.connectionFeedback = null;
     state.activeMessage = null;
     state.dangerLevel = 0;
     state.dangerPoint = null;
@@ -1086,9 +1088,13 @@
     const x = Math.max(w / 2 + 18, Math.min(CONFIG.WIDTH - w / 2 - 18, msg.x));
     const y = Math.max(92, msg.y - 16 - (1 - fade) * 6);
 
-    ctx.fillStyle = "rgba(18, 42, 64, 0.9)";
-    ctx.strokeStyle = "#d8f2ff";
-    ctx.lineWidth = 2;
+    ctx.fillStyle = "rgba(18, 42, 64, 0.92)";
+    if (state.connectionFeedback && state.connectionFeedback.timer > 0) {
+      ctx.strokeStyle = state.connectionFeedback.status === "correct" ? "#33d982" : "#ff544a";
+    } else {
+      ctx.strokeStyle = "#d8f2ff";
+    }
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.roundRect(x - w / 2, y - h / 2, w, h, 10);
     ctx.fill();

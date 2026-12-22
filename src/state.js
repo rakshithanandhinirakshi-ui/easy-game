@@ -71,6 +71,8 @@
       skidMarks: [],
       nearbyPropId: null,
       nearbyComponent: null,
+      heldFilament: null,
+      connectionFeedback: null,
       activeMessage: null,
 
       // Hazard & failure state
@@ -93,6 +95,8 @@
     state.skidMarks.length = 0;
     state.nearbyPropId = null;
     state.nearbyComponent = null;
+    state.heldFilament = null;
+    state.connectionFeedback = null;
     state.activeMessage = null;
     state.dangerLevel = 0;
     state.dangerPoint = null;
