@@ -51,6 +51,13 @@
       messageDuration: 2.8,
     }),
 
+    HAZARDS: Object.freeze({
+      warningRange: 44,
+      fallDuration: 0.85,
+      bridgeEdgeGrace: 6,
+      crevasseEdgeGrace: 5,
+    }),
+
     SNOW: Object.freeze({
       flakeCount: 135,
       windBase: -28,
@@ -133,6 +140,25 @@
       crystalLight: "#78efff",
       crystalBody: "#2ec4e8",
       crystalDeep: "#147aa8",
+
+      // Dangerous crevasses, abyss & hazard warnings
+      abyssTop: "#1f5a80",
+      abyssMid: "#0e314d",
+      abyssDeep: "#071829",
+      crevasseWallLight: "#65bce0",
+      crevasseWallDark: "#245c82",
+      dangerRed: "#ff5c4d",
+      dangerAmber: "#ffbe45",
+      warningStripe: "#fff6ee",
+
+      // Bridge materials
+      woodLight: "#c88d59",
+      woodMid: "#9c633a",
+      woodDark: "#6a4025",
+      ropeColor: "#e6c373",
+      stoneLight: "#c8d9e6",
+      stoneMid: "#8fa9bd",
+      stoneDark: "#58738a",
 
       // Cartoon rounded UI framing
       uiPanel: "rgba(22, 50, 74, 0.84)",

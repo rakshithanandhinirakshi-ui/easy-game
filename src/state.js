@@ -8,6 +8,8 @@
     TITLE: "title",
     PLAYING: "playing",
     PAUSED: "paused",
+    FALLING: "falling",
+    GAMEOVER: "gameover",
   });
 
   AlpineGame.createGameState = function createGameState() {
@@ -60,11 +62,21 @@
       },
       boulders: [],
       props: [],
+      crevasses: [],
+      bridges: [],
+      warningStakes: [],
       crystals: [],
       particles: [],
       skidMarks: [],
       nearbyPropId: null,
       activeMessage: null,
+
+      // Hazard & failure state
+      dangerLevel: 0,
+      dangerPoint: null,
+      onBridgeId: null,
+      fallState: null,
+      failureReason: null,
     };
   };
 
@@ -79,6 +91,11 @@
     state.skidMarks.length = 0;
     state.nearbyPropId = null;
     state.activeMessage = null;
+    state.dangerLevel = 0;
+    state.dangerPoint = null;
+    state.onBridgeId = null;
+    state.fallState = null;
+    state.failureReason = null;
 
     state.player.x = CONFIG.PLAYER.spawnX;
     state.player.y = CONFIG.PLAYER.spawnY;
