@@ -205,6 +205,14 @@
 
     for (const asm of assemblies) {
       asm.sockets = makeSockets(asm, asm.colors);
+      asm.core = {
+        hp: PYROMETERS.coreMaxHp,
+        maxHp: PYROMETERS.coreMaxHp,
+        damaged: false,
+        critical: false,
+        destroyed: false,
+        hitFlash: 0,
+      };
       asm.controls = {
         cool: { x: asm.x - 28, y: asm.y - 6, radius: 7.5 },
         heat: { x: asm.x + 28, y: asm.y - 6, radius: 7.5 },
@@ -251,11 +259,15 @@
     let overheatCount = 0;
     let totalNodes = 0;
     let connectedNodes = 0;
+    let minCoreHp = PYROMETERS.coreMaxHp;
     for (const asm of state.pyrometers) {
       if (asm.calibrated) calibrated += 1;
       const st = getThermalStatus(asm);
       if (st === "safe") safeCount += 1;
       else if (st === "overheat") overheatCount += 1;
+      if (asm.core && asm.core.hp < minCoreHp) {
+        minCoreHp = asm.core.hp;
+      }
       for (const sock of asm.sockets) {
         totalNodes += 1;
         if (sock.connected) connectedNodes += 1;
@@ -268,6 +280,7 @@
       totalAssemblies: state.pyrometers.length,
       connectedNodes,
       totalNodes,
+      minCoreHp: Math.round(Math.max(0, minCoreHp)),
     };
   }
 
@@ -611,7 +624,9 @@
     return { interacted: true, kind: "assembly", assemblyId: asm.id, connectedCount, calibrated: asm.calibrated, status: st };
   }
 
-  function updatePyrometers(state, dt) {
+  function updatePyrometers(state, dt, helpers) {
+    let destroyedAsm = null;
+
     for (const asm of state.pyrometers) {
       asm.bounce = Math.max(0, asm.bounce - dt * 4);
 
@@ -627,11 +642,38 @@
       asm.trend = Math.abs(diff) < 0.04 ? 0 : diff > 0 ? 1 : -1;
       asm.thermalStatus = getThermalStatus(asm);
 
+      // Update fragile energy core health based on dangerous overheating vs safe regulation
+      const core = asm.core;
+      if (core && !core.destroyed) {
+        core.hitFlash = Math.max(0, core.hitFlash - dt * 4);
+
+        if (asm.thermalStatus === "overheat") {
+          const excess = Math.max(1, asm.temp - asm.safeMax);
+          const damage = PYROMETERS.coreDamageRate * (1 + excess / 25) * dt;
+          core.hp = Math.max(0, core.hp - damage);
+          core.hitFlash = 0.85;
+
+          if (core.hp <= 0) {
+            core.destroyed = true;
+            destroyedAsm = asm;
+            if (helpers && helpers.emitBurst) {
+              helpers.emitBurst(state, asm.x, asm.y - 16, 22, "#ff5c4d", 48, 175);
+              helpers.emitBurst(state, asm.x, asm.y - 16, 12, "#fff0c2", 32, 120);
+            }
+          }
+        } else if (asm.thermalStatus === "safe" && core.hp < core.maxHp) {
+          core.hp = Math.min(core.maxHp, core.hp + PYROMETERS.coreRegenRate * dt);
+        }
+
+        core.damaged = core.hp < 65;
+        core.critical = core.hp < 32;
+      }
+
       // Subtle rising steam / spark wisps when overheating
       if (asm.thermalStatus === "overheat") {
         asm.steamTimer -= dt;
         if (asm.steamTimer <= 0) {
-          asm.steamTimer = 0.22;
+          asm.steamTimer = 0.2;
           state.particles.push({
             x: asm.x + (Math.random() - 0.5) * 14,
             y: asm.y - 30,
@@ -666,6 +708,8 @@
         state.connectionFeedback = null;
       }
     }
+
+    return destroyedAsm;
   }
 
   function drawFilamentLinks(ctx, state) {
@@ -913,6 +957,73 @@
     ctx.restore();
   }
 
+  function drawEnergyCore(ctx, asm, elapsed) {
+    const core = asm.core;
+    if (!core || core.destroyed) return;
+
+    const hpRatio = Math.max(0, core.hp / core.maxHp);
+    const coreColor = core.critical ? "#ff4f42" : core.damaged ? "#ffcb47" : "#68f4ff";
+    const pulse = core.critical
+      ? 0.72 + Math.sin(elapsed * 14) * 0.28
+      : 0.9 + Math.sin(elapsed * 4.2 + asm.x * 0.01) * 0.1;
+    const cy = -18;
+
+    ctx.save();
+    // Subtle glowing core aura peeking inside the assembly glass
+    const aura = ctx.createRadialGradient(0, cy, 2, 0, cy, 16 * pulse);
+    aura.addColorStop(0, coreColor);
+    aura.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.globalAlpha = core.critical ? 0.65 : 0.38;
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, cy, 16 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // Tiny faceted fragile energy core crystal inside the housing
+    ctx.fillStyle = core.hitFlash > 0.3 ? "#fff2f0" : coreColor;
+    ctx.strokeStyle = COLORS.ink;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(0, cy - 8);
+    ctx.lineTo(6.5, cy);
+    ctx.lineTo(0, cy + 8);
+    ctx.lineTo(-6.5, cy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner bright facet highlight
+    ctx.fillStyle = "#ffffff";
+    ctx.globalAlpha = 0.75 * hpRatio + 0.15;
+    ctx.beginPath();
+    ctx.moveTo(0, cy - 5.5);
+    ctx.lineTo(3, cy - 0.5);
+    ctx.lineTo(0, cy + 1.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // Visible cartoon fracture cracks as core health drops
+    if (core.damaged) {
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-2, cy - 3);
+      ctx.lineTo(1, cy);
+      ctx.lineTo(-1, cy + 4);
+      if (core.critical) {
+        ctx.moveTo(1, cy);
+        ctx.lineTo(4, cy + 2.5);
+        ctx.moveTo(-1, cy - 1);
+        ctx.lineTo(-4.5, cy - 2);
+      }
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
   function drawPyrometerAssembly(ctx, asm, state) {
     const isTargeted =
       state.nearbyComponent &&
@@ -1070,6 +1181,9 @@
       }
     }
 
+    // Render fragile energy core crystal inside the assembly housing
+    drawEnergyCore(ctx, asm, state.elapsed);
+
     // Assembly code & status counter plate
     ctx.fillStyle = asm.calibrated ? asm.accentColor : "rgba(22, 50, 74, 0.92)";
     ctx.strokeStyle = COLORS.ink;
@@ -1100,7 +1214,7 @@
     ctx.globalAlpha = pulse;
     ctx.lineWidth = 1.9;
     ctx.beginPath();
-    ctx.roundRect(-37, -14, 74, 24, 7);
+    ctx.roundRect(-37, -15, 74, 31, 7);
     ctx.fill();
     ctx.stroke();
     ctx.globalAlpha = 1;
@@ -1108,23 +1222,23 @@
     // Status indicator dot
     ctx.fillStyle = statusColor;
     ctx.beginPath();
-    ctx.arc(-28, -5, 3.2, 0, Math.PI * 2);
+    ctx.arc(-28, -6, 3.2, 0, Math.PI * 2);
     ctx.fill();
 
     // Live integer temperature reading + trend arrow
     ctx.fillStyle = "#f6fcff";
     ctx.font = '800 10.5px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = "left";
-    ctx.fillText(`${Math.round(asm.temp)}°C`, -21, -4.5);
+    ctx.fillText(`${Math.round(asm.temp)}°C`, -21, -5.5);
 
     ctx.fillStyle = statusColor;
     ctx.font = '900 8px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = "right";
-    ctx.fillText(st === "safe" ? "OK" : trendArrow, 32, -4.5);
+    ctx.fillText(st === "safe" ? "OK" : trendArrow, 32, -5.5);
 
     // Mini thermal bar showing highlighted GREEN safe operating band
     const barX = -31;
-    const barY = 3.5;
+    const barY = 2.5;
     const barW = 62;
     const barH = 4;
     const maxScale = 120;
@@ -1145,12 +1259,36 @@
     ctx.fillStyle = statusColor;
     ctx.fillRect(needleX - 1.5, barY - 1.5, 3, barH + 3);
 
-    // Tiny subtle tag label when hovering/calibrating
-    if (st !== "safe" || isTargeted) {
+    // Fragile energy core health bar right below the temperature meter
+    if (asm.core) {
+      const hpRatio = Math.max(0, asm.core.hp / asm.core.maxHp);
+      const hpColor = asm.core.critical ? "#ff4f42" : asm.core.damaged ? "#ffcb47" : "#68f4ff";
+      const coreBarY = 9.5;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+      ctx.beginPath();
+      ctx.roundRect(barX, coreBarY, barW, 3.5, 2);
+      ctx.fill();
+      ctx.fillStyle = hpColor;
+      ctx.beginPath();
+      ctx.roundRect(barX, coreBarY, barW * hpRatio, 3.5, 2);
+      ctx.fill();
+    }
+
+    // Tiny subtle tag label when approaching danger, overheating, or core damaged
+    if (st === "overheat" || (asm.core && asm.core.damaged)) {
+      ctx.fillStyle = asm.core && asm.core.critical ? "#ff4f42" : statusColor;
+      ctx.font = '800 7.5px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.fillText(
+        asm.core && asm.core.damaged ? `CORE ${Math.round(asm.core.hp)}%` : statusLabel,
+        0,
+        -20.5
+      );
+    } else if (st !== "safe" || isTargeted) {
       ctx.fillStyle = statusColor;
       ctx.font = '800 7.5px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = "center";
-      ctx.fillText(statusLabel, 0, -19.5);
+      ctx.fillText(statusLabel, 0, -20.5);
     }
 
     ctx.restore();

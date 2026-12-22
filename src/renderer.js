@@ -48,8 +48,8 @@
       ctx.save();
       const stats = pyrometers.getCalibrationStats(state);
 
-      // Top-left crystal score + pyrometer calibration + safe temperature summary card
-      drawCartoonPanel(22, 16, 336, 52, 14);
+      // Top-left crystal score + pyrometer calibration + safe temp + core health card
+      drawCartoonPanel(22, 16, 408, 52, 14);
 
       ctx.fillStyle = COLORS.uiMuted;
       ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
@@ -104,6 +104,22 @@
             : "#69d4ff";
       ctx.font = '800 20px "Segoe UI", system-ui, sans-serif';
       ctx.fillText(`${stats.safeCount}/${stats.totalAssemblies}`, 274, 40);
+
+      // Divider 3
+      ctx.strokeStyle = "rgba(216, 242, 255, 0.25)";
+      ctx.beginPath();
+      ctx.moveTo(338, 26);
+      ctx.lineTo(338, 58);
+      ctx.stroke();
+
+      ctx.fillStyle = COLORS.uiMuted;
+      ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText("CORE HP", 352, 25);
+
+      ctx.fillStyle =
+        stats.minCoreHp < 32 ? "#ff4f42" : stats.minCoreHp < 65 ? "#ffcb47" : "#68f4ff";
+      ctx.font = '800 20px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`${stats.minCoreHp}%`, 352, 40);
 
       // Top-right timer & controls card
       drawCartoonPanel(WIDTH - 252, 16, 230, 52, 14);

@@ -68,6 +68,9 @@
       trimMax: 28,
       mismatchSpike: 14,
       mismatchDecayRate: 8,
+      coreMaxHp: 100,
+      coreDamageRate: 14,
+      coreRegenRate: 3.5,
     }),
 
     KILNS: Object.freeze({

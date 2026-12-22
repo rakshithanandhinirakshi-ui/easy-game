@@ -688,8 +688,14 @@
       }
     }
 
-    // Update pyrometer assemblies & controllable kiln zones
-    pyrometers.updatePyrometers(state, dt);
+    // Update pyrometer assemblies (including fragile core health) & controllable kiln zones
+    const destroyedAsm = pyrometers.updatePyrometers(state, dt, { emitBurst, showMessage });
+    if (destroyedAsm) {
+      state.phase = PHASES.GAMEOVER;
+      state.failureReason = `${destroyedAsm.name} energy core destroyed by overheating!`;
+      state.screenShake = 8;
+      return;
+    }
     kilns.updateKilns(state, dt);
 
     // Update nearby interactable prop or pyrometer component prompt & prop animations
