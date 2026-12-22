@@ -64,11 +64,13 @@
       props: [],
       crevasses: [],
       bridges: [],
+      pyrometers: [],
       warningStakes: [],
       crystals: [],
       particles: [],
       skidMarks: [],
       nearbyPropId: null,
+      nearbyComponent: null,
       activeMessage: null,
 
       // Hazard & failure state
@@ -90,6 +92,7 @@
     state.particles.length = 0;
     state.skidMarks.length = 0;
     state.nearbyPropId = null;
+    state.nearbyComponent = null;
     state.activeMessage = null;
     state.dangerLevel = 0;
     state.dangerPoint = null;

@@ -2,8 +2,8 @@
   "use strict";
 
   const AlpineGame = (window.AlpineGame = window.AlpineGame || {});
-  const { CONFIG, environment } = AlpineGame;
-  const { ICEFIELD, PLAYER, CRYSTALS, INTERACTION, COLORS } = CONFIG;
+  const { CONFIG, PHASES, environment, hazards, pyrometers } = AlpineGame;
+  const { ICEFIELD, PLAYER, CRYSTALS, INTERACTION, HAZARDS, COLORS } = CONFIG;
 
   const SNOWMAN_LINES = [
     "Stay cozy, explorer!",
@@ -17,21 +17,25 @@
   ];
 
   function initWorldObjects(state) {
-    // Chunky frosted cartoon ice-boulders forming inviting sightlines across the basin
+    // Initialize crevasses, varied bridges, warning stakes, and pyrometer bridge assemblies
+    hazards.initHazards(state);
+    pyrometers.initPyrometers(state);
+
+    // Chunky frosted cartoon ice-boulders tucked safely on each platform interior
     state.boulders = [
-      { x: 344, y: 382, radius: 31, seed: 1 },
-      { x: 936, y: 380, radius: 33, seed: 2 },
-      { x: 428, y: 552, radius: 27, seed: 3 },
-      { x: 862, y: 548, radius: 29, seed: 4 },
+      { x: 224, y: 342, radius: 28, seed: 1 },
+      { x: 1054, y: 342, radius: 29, seed: 2 },
+      { x: 564, y: 586, radius: 25, seed: 3 },
+      { x: 716, y: 586, radius: 26, seed: 4 },
     ];
 
-    // Solid interactive alpine props framing the glacier entrance & flanks
+    // Solid interactive alpine props safely placed across the 3 separated platforms
     state.props = [
       {
         id: "signpost",
         type: "signpost",
-        x: 544,
-        y: 332,
+        x: 572,
+        y: 396,
         radius: 15,
         solid: true,
         label: "Read",
@@ -41,8 +45,8 @@
       {
         id: "brazier",
         type: "brazier",
-        x: 736,
-        y: 332,
+        x: 708,
+        y: 396,
         radius: 19,
         solid: true,
         lit: false,
@@ -52,8 +56,8 @@
       {
         id: "snowman",
         type: "snowman",
-        x: 216,
-        y: 476,
+        x: 214,
+        y: 470,
         radius: 22,
         solid: true,
         label: "Greet",
@@ -65,7 +69,7 @@
         id: "chest",
         type: "chest",
         x: 1064,
-        y: 476,
+        y: 470,
         radius: 23,
         solid: true,
         opened: false,
@@ -75,7 +79,13 @@
     ];
 
     state.nearbyPropId = null;
+    state.nearbyComponent = null;
     state.activeMessage = null;
+    state.dangerLevel = 0;
+    state.dangerPoint = null;
+    state.onBridgeId = null;
+    state.fallState = null;
+    state.failureReason = null;
 
     state.crystals = [];
     for (let i = 0; i < CRYSTALS.initialCount; i += 1) {
@@ -112,6 +122,9 @@
       if (prop.solid) {
         list.push(getPropCollider(prop));
       }
+    }
+    for (const col of pyrometers.getPyrometerColliders(state)) {
+      list.push(col);
     }
     return list;
   }
@@ -153,10 +166,19 @@
   function isPositionClear(state, x, y, clearance) {
     const clamped = environment.clampPointToIcefield(x, y, clearance + 22);
     if (clamped.hit || y < ICEFIELD.y + clearance + 28) return false;
+    if (hazards.isNearCrevasse(state, x, y, clearance + 18)) return false;
 
     for (const col of getSolidColliders(state)) {
       if (Math.hypot(x - col.x, y - col.y) < col.radius + clearance + 20) {
         return false;
+      }
+    }
+
+    for (const asm of state.pyrometers) {
+      for (const node of asm.nodes) {
+        if (Math.hypot(x - node.x, y - node.y) < node.radius + clearance + 14) {
+          return false;
+        }
       }
     }
 
@@ -331,6 +353,9 @@
 
   function updateNearbyInteractable(state) {
     const pc = getPlayerCollider(state.player);
+
+    // Check pyrometer assemblies & color-coded filament connection points first
+    const comp = pyrometers.findNearestComponent(state, pc.x, pc.y);
     let bestProp = null;
     let bestDist = INTERACTION.range;
 
@@ -342,11 +367,27 @@
       }
     }
 
+    if (comp) {
+      const compDist = Math.hypot(pc.x - comp.x, pc.y - comp.y);
+      if (!bestProp || compDist <= bestDist + 6) {
+        state.nearbyComponent = comp;
+        state.nearbyPropId = null;
+        return comp;
+      }
+    }
+
+    state.nearbyComponent = null;
     state.nearbyPropId = bestProp ? bestProp.id : null;
     return bestProp;
   }
 
   function interactWithNearby(state) {
+    // 1. Interact with targeted pyrometer filament node or console assembly
+    if (state.nearbyComponent) {
+      return pyrometers.interactWithComponent(state, state.nearbyComponent, { emitBurst, showMessage });
+    }
+
+    // 2. Interact with nearby alpine props (signpost, brazier, snowman, chest)
     const prop = state.props.find((p) => p.id === state.nearbyPropId);
     if (prop) {
       prop.bounce = 1;
@@ -460,6 +501,59 @@
     }
   }
 
+  function triggerCrevasseFall(state, crevasse) {
+    const player = state.player;
+    const bounds = hazards.getCrevasseBoundsAtY(crevasse, player.y + player.colliderOffsetY);
+    state.phase = PHASES.FALLING;
+    state.failureReason = "Fell into a glacial crevasse!";
+    state.dangerLevel = 1;
+    state.fallState = {
+      timer: 0,
+      duration: HAZARDS.fallDuration,
+      startX: player.x,
+      startY: player.y,
+      targetX: bounds.center,
+      targetY: player.y + 44,
+    };
+    state.screenShake = 6;
+    emitBurst(state, player.x, player.y + 6, 14, "#dff8ff", 35, 125);
+  }
+
+  function updateFalling(state, dt) {
+    const fall = state.fallState;
+    if (!fall) {
+      state.phase = PHASES.GAMEOVER;
+      return;
+    }
+
+    fall.timer += dt;
+    const t = Math.min(1, fall.timer / fall.duration);
+    const ease = t * t;
+    state.player.x = fall.startX + (fall.targetX - fall.startX) * ease;
+    state.player.y = fall.startY + (fall.targetY - fall.startY) * ease;
+    state.screenShake = Math.max(0, state.screenShake - dt * 10);
+
+    for (let i = state.particles.length - 1; i >= 0; i -= 1) {
+      const p = state.particles[i];
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.life <= 0) state.particles.splice(i, 1);
+    }
+
+    if (t >= 1) {
+      state.phase = PHASES.GAMEOVER;
+    }
+  }
+
+  function interactAtCanvasPoint(state, canvasX, canvasY) {
+    const comp = pyrometers.findComponentAtPoint(state, canvasX, canvasY);
+    if (comp) {
+      return pyrometers.interactWithComponent(state, comp, { emitBurst, showMessage });
+    }
+    return interactWithNearby(state);
+  }
+
   function updateGameplay(state, input, dt) {
     const player = state.player;
     const move = input.getMoveVector();
@@ -530,7 +624,7 @@
       player.stepTimer = 0;
     }
 
-    // Sub-stepped movement so player never tunnels through thin solid obstacles
+    // Sub-stepped movement so player never tunnels through thin solid obstacles or misses crevasse checks
     const moveDist = Math.hypot(player.vx * dt, player.vy * dt);
     const subSteps = Math.max(1, Math.ceil(moveDist / (player.radius * 0.45)));
     const subDt = dt / subSteps;
@@ -538,9 +632,23 @@
       player.x += player.vx * subDt;
       player.y += player.vy * subDt;
       resolvePlayerCollisions(state);
+
+      const pcStep = getPlayerCollider(player);
+      const ground = hazards.getGroundStatus(state, pcStep.x, pcStep.y);
+      state.onBridgeId = ground.onBridge ? ground.onBridge.id : null;
+      state.dangerLevel = ground.dangerProximity;
+      state.dangerPoint = ground.nearestEdge;
+
+      if (ground.overCrevasse) {
+        triggerCrevasseFall(state, ground.crevasse);
+        return;
+      }
     }
 
-    // Update nearby interactable prop prompt & prop animations
+    // Update pyrometer assemblies & ambient filament pulses
+    pyrometers.updatePyrometers(state, dt);
+
+    // Update nearby interactable prop or pyrometer component prompt & prop animations
     updateNearbyInteractable(state);
     for (const prop of state.props) {
       prop.bounce = Math.max(0, prop.bounce - dt * 4.5);
@@ -1421,6 +1529,9 @@
     resolvePlayerCollisions,
     updateNearbyInteractable,
     interactWithNearby,
+    interactAtCanvasPoint,
+    triggerCrevasseFall,
+    updateFalling,
     updatePlayerIdle,
     updateGameplay,
     drawSkidMarks,

@@ -27,9 +27,23 @@
     let fpsSamples = 0;
     let fpsTimer = 0;
 
+    function toCanvasCoords(event) {
+      if (!event || typeof event.clientX !== "number" || !canvas.getBoundingClientRect) {
+        return null;
+      }
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      return {
+        x: ((event.clientX - rect.left) / rect.width) * CONFIG.WIDTH,
+        y: ((event.clientY - rect.top) / rect.height) * CONFIG.HEIGHT,
+      };
+    }
+
     function handleStartOrConfirm() {
       if (state.phase === PHASES.TITLE || state.phase === PHASES.PAUSED) {
         setPhase(state, PHASES.PLAYING);
+      } else if (state.phase === PHASES.GAMEOVER) {
+        resetRun();
       } else if (state.phase === PHASES.PLAYING) {
         entities.interactWithNearby(state);
       }
@@ -40,14 +54,23 @@
         entities.interactWithNearby(state);
       } else if (state.phase === PHASES.TITLE) {
         setPhase(state, PHASES.PLAYING);
+      } else if (state.phase === PHASES.GAMEOVER) {
+        resetRun();
       }
     }
 
-    function handleCanvasClick() {
+    function handleCanvasClick(event) {
       if (state.phase === PHASES.TITLE || state.phase === PHASES.PAUSED) {
         setPhase(state, PHASES.PLAYING);
-      } else if (state.phase === PHASES.PLAYING && state.nearbyPropId) {
-        entities.interactWithNearby(state);
+      } else if (state.phase === PHASES.GAMEOVER) {
+        resetRun();
+      } else if (state.phase === PHASES.PLAYING) {
+        const pt = toCanvasCoords(event);
+        if (pt) {
+          entities.interactAtCanvasPoint(state, pt.x, pt.y);
+        } else if (state.nearbyPropId || state.nearbyComponent) {
+          entities.interactWithNearby(state);
+        }
       }
     }
 
@@ -97,6 +120,8 @@
 
       if (state.phase === PHASES.PLAYING) {
         entities.updateGameplay(state, input, dt);
+      } else if (state.phase === PHASES.FALLING) {
+        entities.updateFalling(state, dt);
       } else if (state.phase === PHASES.TITLE) {
         entities.updatePlayerIdle(state.player, dt, state.elapsed);
       }

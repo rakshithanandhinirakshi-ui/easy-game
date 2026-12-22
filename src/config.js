@@ -58,6 +58,12 @@
       crevasseEdgeGrace: 5,
     }),
 
+    PYROMETERS: Object.freeze({
+      interactRange: 62,
+      filamentBonus: 15,
+      assemblyBonus: 40,
+    }),
+
     SNOW: Object.freeze({
       flakeCount: 135,
       windBase: -28,

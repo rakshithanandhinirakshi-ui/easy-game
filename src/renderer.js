@@ -2,7 +2,7 @@
   "use strict";
 
   const AlpineGame = (window.AlpineGame = window.AlpineGame || {});
-  const { CONFIG, PHASES, environment, entities } = AlpineGame;
+  const { CONFIG, PHASES, environment, hazards, pyrometers, entities } = AlpineGame;
   const { WIDTH, HEIGHT, COLORS } = CONFIG;
 
   AlpineGame.createRenderer = function createRenderer(canvas) {
@@ -46,9 +46,10 @@
 
     function drawHud(state) {
       ctx.save();
+      const stats = pyrometers.getCalibrationStats(state);
 
-      // Top-left crystal score card
-      drawCartoonPanel(22, 16, 182, 52, 14);
+      // Top-left crystal score + pyrometer calibration card
+      drawCartoonPanel(22, 16, 266, 52, 14);
 
       ctx.fillStyle = COLORS.uiMuted;
       ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
@@ -61,9 +62,29 @@
       ctx.fillText(`${state.score}`, 38, 39);
 
       ctx.fillStyle = COLORS.uiAccent;
-      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`x${state.crystalsCollected}`, 114, 45);
+
+      // Divider
+      ctx.strokeStyle = "rgba(216, 242, 255, 0.25)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(156, 26);
+      ctx.lineTo(156, 58);
+      ctx.stroke();
+
+      ctx.fillStyle = COLORS.uiMuted;
+      ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText("PYROMETERS", 170, 25);
+
+      ctx.fillStyle = stats.calibrated === stats.totalAssemblies ? "#ffd86b" : COLORS.uiText;
+      ctx.font = '800 20px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`${stats.calibrated}/${stats.totalAssemblies}`, 170, 40);
+
+      ctx.fillStyle = COLORS.uiAccent;
+      ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = "right";
-      ctx.fillText(`x${state.crystalsCollected}`, 188, 45);
+      ctx.fillText(`${stats.connectedNodes}/${stats.totalNodes}`, 274, 45);
 
       // Top-right timer & controls card
       drawCartoonPanel(WIDTH - 252, 16, 230, 52, 14);
@@ -180,10 +201,88 @@
       ctx.restore();
     }
 
+    function drawGameOverOverlay(state) {
+      const stats = pyrometers.getCalibrationStats(state);
+      ctx.save();
+      ctx.fillStyle = "rgba(10, 22, 36, 0.56)";
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+      const cardW = 388;
+      const cardH = 198;
+      const cardX = (WIDTH - cardW) / 2;
+      const cardY = (HEIGHT - cardH) / 2;
+
+      drawCartoonPanel(cardX, cardY, cardW, cardH, 20);
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      ctx.fillStyle = COLORS.dangerRed;
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 4;
+      ctx.font = '900 34px "Segoe UI", system-ui, sans-serif';
+      ctx.strokeText("GAME OVER", WIDTH / 2, cardY + 48);
+      ctx.fillText("GAME OVER", WIDTH / 2, cardY + 48);
+
+      ctx.fillStyle = COLORS.uiText;
+      ctx.font = '600 15px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(state.failureReason || "Fell into a glacial crevasse!", WIDTH / 2, cardY + 88);
+
+      ctx.fillStyle = COLORS.uiAccent;
+      ctx.font = '700 14px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(
+        `Score: ${state.score}  ·  Pyrometers: ${stats.calibrated}/${stats.totalAssemblies}  ·  Best: ${state.bestScore}`,
+        WIDTH / 2,
+        cardY + 122
+      );
+
+      // Compact retry pill
+      ctx.fillStyle = "#ffd86b";
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(WIDTH / 2 - 122, cardY + 144, 244, 34, 17);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText("Press SPACE / R or Click to Retry", WIDTH / 2, cardY + 161.5);
+      ctx.restore();
+    }
+
+    function drawPlayerWithFall(state) {
+      if (state.phase === PHASES.FALLING && state.fallState) {
+        const t = Math.min(1, state.fallState.timer / state.fallState.duration);
+        const s = Math.max(0.12, 1 - t * 0.88);
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - t * 0.92);
+        ctx.translate(state.player.x, state.player.y);
+        ctx.rotate(t * 1.45);
+        ctx.scale(s, s);
+        ctx.translate(-state.player.x, -state.player.y);
+        entities.drawPlayer(ctx, state.player, state.elapsed);
+        ctx.restore();
+        return;
+      }
+      if (state.phase === PHASES.GAMEOVER) return;
+      entities.drawPlayer(ctx, state.player, state.elapsed);
+    }
+
     function drawWorldEntities(state) {
       entities.drawSkidMarks(ctx, state);
 
-      // Depth-sort boulders, interactive props, crystals, and explorer by ground Y
+      // Glowing color-coded filament cables running from connection points to each pyrometer core
+      pyrometers.drawFilamentLinks(ctx, state);
+
+      // Draw filament connection terminal buttons on the ice beside each bridge
+      for (const asm of state.pyrometers) {
+        for (const node of asm.nodes) {
+          pyrometers.drawFilamentNode(ctx, node, asm, state);
+        }
+      }
+
+      // Depth-sort boulders, interactive props, pyrometer assemblies, crystals, and explorer
       const drawList = [];
 
       for (const boulder of state.boulders) {
@@ -200,6 +299,13 @@
         });
       }
 
+      for (const asm of state.pyrometers) {
+        drawList.push({
+          sortY: asm.y + 12,
+          draw: () => pyrometers.drawPyrometerAssembly(ctx, asm, state),
+        });
+      }
+
       for (const crystal of state.crystals) {
         drawList.push({
           sortY: crystal.y + 10,
@@ -208,8 +314,8 @@
       }
 
       drawList.push({
-        sortY: state.player.y + 12,
-        draw: () => entities.drawPlayer(ctx, state.player, state.elapsed),
+        sortY: state.phase === PHASES.FALLING ? -999 : state.player.y + 12,
+        draw: () => drawPlayerWithFall(state),
       });
 
       drawList.sort((a, b) => a.sortY - b.sortY);
@@ -218,8 +324,14 @@
       }
 
       entities.drawParticles(ctx, state);
+
       if (state.phase === PHASES.PLAYING) {
-        entities.drawInteractPrompt(ctx, state);
+        hazards.drawPlayerDangerWarning(ctx, state);
+        if (state.nearbyComponent) {
+          pyrometers.drawComponentPrompt(ctx, state);
+        } else {
+          entities.drawInteractPrompt(ctx, state);
+        }
         entities.drawActiveMessage(ctx, state);
       }
     }
@@ -250,12 +362,15 @@
       // 4. Wind-swept snow plumes streaming off the high hero summits
       environment.drawPeakPlumes(ctx, state);
 
-      // 5. Clipped animated icefield atmosphere: sparkling glints & sweeping wind wisps
+      // 5. Clipped icefield surface: crevasses, bridges, warning stakes, wind wisps & glints
       ctx.save();
       environment.traceIcefieldPath(ctx, 4);
       ctx.clip();
       environment.drawWindWisps(ctx, state);
       environment.drawIceGlints(ctx, state);
+      hazards.drawCrevasses(ctx, state);
+      hazards.drawBridges(ctx, state);
+      hazards.drawWarningMarkers(ctx, state);
       ctx.restore();
 
       // 6. Warm pulsing golden lantern posts contrasting the cool glacier ice
@@ -279,6 +394,8 @@
         drawHud(state);
         if (state.phase === PHASES.PAUSED) {
           drawPausedOverlay();
+        } else if (state.phase === PHASES.GAMEOVER) {
+          drawGameOverOverlay(state);
         }
       }
     }
