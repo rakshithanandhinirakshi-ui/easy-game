@@ -385,6 +385,21 @@
       ctx.fillStyle = "rgba(8, 28, 42, 0.58)";
       ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
+      // Gentle celebratory winter confetti sparkles around the victory card
+      const confettiColors = ["#ffd86b", "#33d982", "#78ebff", "#ff8a7a", "#ffffff"];
+      for (let i = 0; i < 24; i += 1) {
+        const cx = ((i * 97 + Math.sin(state.elapsed * 1.4 + i) * 32) % WIDTH + WIDTH) % WIDTH;
+        const cy = ((i * 53 + state.elapsed * (42 + (i % 5) * 10)) % HEIGHT);
+        const s = 4 + (i % 3) * 2;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(state.elapsed * (i % 2 === 0 ? 1.8 : -1.8) + i);
+        ctx.fillStyle = confettiColors[i % confettiColors.length];
+        ctx.globalAlpha = 0.78;
+        ctx.fillRect(-s / 2, -s / 3, s, s * 0.66);
+        ctx.restore();
+      }
+
       const cardW = 468;
       const cardH = 382;
       const cardX = (WIDTH - cardW) / 2;
