@@ -899,7 +899,11 @@
       }
     }
 
-    // Update snow/sparkle/ember particles
+    // Update snow/sparkle/ember particles (cap pool to protect frame rate)
+    const MAX_PARTICLES = 180;
+    if (state.particles.length > MAX_PARTICLES) {
+      state.particles.splice(0, state.particles.length - MAX_PARTICLES);
+    }
     for (let i = state.particles.length - 1; i >= 0; i -= 1) {
       const p = state.particles[i];
       p.life -= dt;

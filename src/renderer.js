@@ -11,8 +11,12 @@
 
     function resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(WIDTH * dpr);
-      canvas.height = Math.round(HEIGHT * dpr);
+      const targetW = Math.round(WIDTH * dpr);
+      const targetH = Math.round(HEIGHT * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.imageSmoothingEnabled = true;
     }
