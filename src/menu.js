@@ -492,8 +492,9 @@
 
     ctx.fillStyle = "#bce0f5";
     ctx.font = '600 11.5px "Segoe UI", system-ui, sans-serif';
+    const levelBest = (state.levelBestScores && Number(state.levelBestScores[activeLvl.id])) || 0;
     ctx.fillText(
-      `${activeLvl.subtitle}  ·  Best Score: ${state.bestScore}`,
+      `${activeLvl.subtitle}  ·  Best: ${levelBest}`,
       width / 2,
       layout.card.y + 236
     );

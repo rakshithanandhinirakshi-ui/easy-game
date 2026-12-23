@@ -311,6 +311,9 @@
     const crystal = state.crystals[index];
     state.score += CRYSTALS.points;
     state.crystalsCollected += 1;
+    if (state.scoreStats) {
+      state.scoreStats.crystals += CRYSTALS.points;
+    }
     if (state.score > state.bestScore) {
       state.bestScore = state.score;
     }
@@ -423,6 +426,9 @@
           prop.opened = true;
           prop.label = "Peek";
           state.score += CRYSTALS.chestBonus;
+          if (state.scoreStats) {
+            state.scoreStats.chest += CRYSTALS.chestBonus;
+          }
           if (state.score > state.bestScore) {
             state.bestScore = state.score;
           }
@@ -495,6 +501,113 @@
     }
   }
 
+  function computeLevelScoreSummary(state, isVictory) {
+    const scoring = CONFIG.SCORING;
+    const stats = state.scoreStats || {
+      crystals: 0,
+      chest: 0,
+      filaments: 0,
+      filamentMatches: 0,
+      mismatches: 0,
+      assemblies: 0,
+      calibratedCount: 0,
+    };
+    const parTime = state.levelConfig && state.levelConfig.parTime ? state.levelConfig.parTime : 60;
+    const coreHps = state.pyrometers.map((asm) => (asm.core ? asm.core.hp : 100));
+    const avgCoreHp = coreHps.length > 0
+      ? Math.round(coreHps.reduce((sum, hp) => sum + hp, 0) / coreHps.length)
+      : 100;
+    const allCoresPerfect = coreHps.length > 0 && coreHps.every((hp) => hp >= 99.5);
+
+    let levelBase = 0;
+    let coreBonus = 0;
+    let perfectCoreBonus = 0;
+    let speedBonus = 0;
+    let cleanBonus = 0;
+
+    if (isVictory) {
+      levelBase = scoring.levelCompleteBase;
+      coreBonus = Math.round(avgCoreHp * scoring.coreHpBonusPerPct);
+      perfectCoreBonus = allCoresPerfect ? scoring.perfectCoreBonus : 0;
+      const savedSec = Math.max(0, parTime - state.runTime);
+      speedBonus = Math.min(scoring.timeBonusMax, Math.round(savedSec * scoring.timeBonusPerSec));
+      cleanBonus = stats.mismatches === 0 ? scoring.noMismatchBonus : 0;
+
+      const completionTotal = levelBase + coreBonus + perfectCoreBonus + speedBonus + cleanBonus;
+      state.score += completionTotal;
+    }
+
+    const prevLevelBest = Number(state.levelBestScores && state.levelBestScores[state.currentLevel]) || 0;
+    const isNewBest = isVictory && state.score > prevLevelBest;
+    if (isVictory && state.levelBestScores && state.score > prevLevelBest) {
+      state.levelBestScores[state.currentLevel] = state.score;
+      if (AlpineGame.saveBestScores) {
+        AlpineGame.saveBestScores(state.levelBestScores);
+      }
+    }
+    if (state.score > state.bestScore) {
+      state.bestScore = state.score;
+    }
+
+    // Rank calculation rewarding fast completion, intact cores & zero mismatches
+    let rank = "C";
+    if (isVictory) {
+      let points = 0;
+      if (allCoresPerfect) points += 2;
+      else if (avgCoreHp >= 80) points += 1;
+      if (state.runTime <= parTime * 0.75) points += 2;
+      else if (state.runTime <= parTime) points += 1;
+      if (stats.mismatches === 0) points += 1;
+      if (points >= 4) rank = "S";
+      else if (points >= 3) rank = "A";
+      else if (points >= 1) rank = "B";
+    }
+
+    const summary = {
+      level: state.currentLevel,
+      levelCode: state.levelConfig ? state.levelConfig.code : `L${state.currentLevel}`,
+      levelName: state.levelConfig ? state.levelConfig.name : "Icefield",
+      isVictory,
+      runTime: state.runTime,
+      parTime,
+      avgCoreHp,
+      allCoresPerfect,
+      crystalsAndChest: stats.crystals + stats.chest,
+      crystalsCollected: state.crystalsCollected,
+      filaments: stats.filaments,
+      filamentMatches: stats.filamentMatches,
+      mismatches: stats.mismatches,
+      assemblies: stats.assemblies,
+      calibratedCount: stats.calibratedCount,
+      levelBase,
+      coreBonus,
+      perfectCoreBonus,
+      speedBonus,
+      cleanBonus,
+      finalScore: state.score,
+      levelBest: Math.max(prevLevelBest, isVictory ? state.score : 0),
+      isNewBest,
+      rank,
+    };
+
+    if (state.scoreStats) {
+      Object.assign(state.scoreStats, {
+        levelBase,
+        coreBonus,
+        perfectCoreBonus,
+        speedBonus,
+        cleanBonus,
+        avgCoreHp,
+        parTime,
+        finalScore: state.score,
+        rank,
+        isNewBest,
+      });
+    }
+    state.finalScoreSummary = summary;
+    return summary;
+  }
+
   function triggerCrevasseFall(state, crevasse) {
     const player = state.player;
     const bounds = hazards.getCrevasseBoundsAtY(crevasse, player.y + player.colliderOffsetY);
@@ -537,6 +650,7 @@
     }
 
     if (t >= 1) {
+      computeLevelScoreSummary(state, false);
       state.phase = PHASES.GAMEOVER;
     }
   }
@@ -698,6 +812,7 @@
     // Update pyrometer assemblies (including fragile core health) & controllable kiln zones
     const destroyedAsm = pyrometers.updatePyrometers(state, dt, { emitBurst, showMessage });
     if (destroyedAsm) {
+      computeLevelScoreSummary(state, false);
       state.phase = PHASES.GAMEOVER;
       state.failureReason = `${destroyedAsm.name} energy core destroyed by overheating!`;
       state.screenShake = 8;
@@ -723,6 +838,7 @@
       pyroStats.overheatCount === 0 &&
       kilnStats.allSafe
     ) {
+      computeLevelScoreSummary(state, true);
       state.phase = PHASES.VICTORY;
       state.newlyUnlockedLevel = AlpineGame.levels
         ? AlpineGame.levels.unlockNextLevel(state)

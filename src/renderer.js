@@ -353,76 +353,185 @@
       ctx.restore();
     }
 
+    function drawScoreRow(label, value, x, y, width, color) {
+      ctx.fillStyle = "#c8e3f5";
+      ctx.font = '600 12.5px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, x, y);
+
+      ctx.fillStyle = color || "#f6fcff";
+      ctx.font = '800 12.5px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "right";
+      ctx.fillText(value, x + width, y);
+    }
+
     function drawVictoryOverlay(state) {
       const totalLevels = AlpineGame.levels ? AlpineGame.levels.COUNT : 4;
       const hasNext = state.currentLevel < totalLevels;
+      const summary = state.finalScoreSummary;
       const lvlName = state.levelConfig ? `${state.levelConfig.code} · ${state.levelConfig.name}` : "Level";
       const mins = Math.floor(state.runTime / 60);
       const secs = Math.floor(state.runTime % 60);
       const clock = `${mins}:${secs.toString().padStart(2, "0")}`;
+      const parSec = summary ? summary.parTime : 60;
+      const parClock = `${Math.floor(parSec / 60)}:${Math.floor(parSec % 60).toString().padStart(2, "0")}`;
 
       ctx.save();
-      ctx.fillStyle = "rgba(8, 28, 42, 0.52)";
+      ctx.fillStyle = "rgba(8, 28, 42, 0.58)";
       ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-      const cardW = 416;
-      const cardH = 216;
+      const cardW = 468;
+      const cardH = 382;
       const cardX = (WIDTH - cardW) / 2;
       const cardY = (HEIGHT - cardH) / 2;
 
-      drawCartoonPanel(cardX, cardY, cardW, cardH, 20);
+      drawCartoonPanel(cardX, cardY, cardW, cardH, 22);
 
+      // Header
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-
       ctx.fillStyle = "#33d982";
       ctx.strokeStyle = COLORS.ink;
       ctx.lineWidth = 4;
-      ctx.font = '900 32px "Segoe UI", system-ui, sans-serif';
-      ctx.strokeText(hasNext ? "LEVEL COMPLETE!" : "SUMMIT CLEARED!", WIDTH / 2, cardY + 46);
-      ctx.fillText(hasNext ? "LEVEL COMPLETE!" : "SUMMIT CLEARED!", WIDTH / 2, cardY + 46);
+      ctx.font = '900 31px "Segoe UI", system-ui, sans-serif';
+      ctx.strokeText(hasNext ? "LEVEL COMPLETE!" : "SUMMIT CLEARED!", WIDTH / 2, cardY + 38);
+      ctx.fillText(hasNext ? "LEVEL COMPLETE!" : "SUMMIT CLEARED!", WIDTH / 2, cardY + 38);
 
-      ctx.fillStyle = COLORS.uiText;
-      ctx.font = '700 15px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(`${lvlName}  ·  Time ${clock}`, WIDTH / 2, cardY + 86);
+      ctx.fillStyle = COLORS.uiMuted;
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`${lvlName}  ·  Time ${clock} / Par ${parClock}`, WIDTH / 2, cardY + 68);
 
-      ctx.fillStyle = state.newlyUnlockedLevel ? "#ffd86b" : COLORS.uiAccent;
-      ctx.font = '700 14px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(
-        state.newlyUnlockedLevel
-          ? `Level ${state.currentLevel + 1} Unlocked!  ·  Score: ${state.score}`
-          : `Score: ${state.score}  ·  Best: ${state.bestScore}`,
-        WIDTH / 2,
-        cardY + 120
-      );
+      // Rank badge medallion on top-right of card
+      const rank = summary ? summary.rank : "B";
+      const rankColor = rank === "S" ? "#ffd86b" : rank === "A" ? "#33d982" : rank === "B" ? "#69c8ff" : "#b8d0e0";
+      ctx.fillStyle = rankColor;
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(cardX + cardW - 44, cardY + 46, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = '900 22px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(rank, cardX + cardW - 44, cardY + 47);
+
+      // Score breakdown panel
+      const bx = cardX + 28;
+      const bw = cardW - 56;
+      const by = cardY + 86;
+      const bh = 192;
+      ctx.fillStyle = "rgba(10, 26, 42, 0.42)";
+      ctx.strokeStyle = "rgba(216, 242, 255, 0.22)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      const rx = bx + 16;
+      const rw = bw - 32;
+      if (summary) {
+        drawScoreRow("Objective Complete", `+${summary.levelBase}`, rx, by + 22, rw, "#f6fcff");
+        drawScoreRow(
+          `Filaments (${summary.filamentMatches} matched)`,
+          `+${summary.filaments}`,
+          rx,
+          by + 46,
+          rw,
+          "#78ebff"
+        );
+        drawScoreRow(
+          `Assemblies (${summary.calibratedCount} calibrated)`,
+          `+${summary.assemblies}`,
+          rx,
+          by + 70,
+          rw,
+          "#78ebff"
+        );
+        drawScoreRow(
+          `Crystals & Chest (x${summary.crystalsCollected})`,
+          `+${summary.crystalsAndChest}`,
+          rx,
+          by + 94,
+          rw,
+          "#bdeeff"
+        );
+        const coreTotal = summary.coreBonus + summary.perfectCoreBonus;
+        drawScoreRow(
+          summary.allCoresPerfect
+            ? "Core Protection (PERFECT 100%)"
+            : `Core Protection (Avg ${summary.avgCoreHp}%)`,
+          `+${coreTotal}`,
+          rx,
+          by + 118,
+          rw,
+          summary.allCoresPerfect ? "#ffd86b" : "#33d982"
+        );
+        drawScoreRow(
+          summary.speedBonus > 0 ? "Speed Bonus (Under Par!)" : "Speed Bonus",
+          `+${summary.speedBonus}`,
+          rx,
+          by + 142,
+          rw,
+          summary.speedBonus > 0 ? "#ffd86b" : "#8fb0c7"
+        );
+        if (summary.cleanBonus > 0) {
+          drawScoreRow("Clean Match Bonus (0 errors)", `+${summary.cleanBonus}`, rx, by + 168, rw, "#33d982");
+        } else {
+          drawScoreRow(`Connection Errors: ${summary.mismatches}`, "+0", rx, by + 168, rw, "#ff8b7a");
+        }
+      }
+
+      // Final score highlight line
+      const fy = cardY + 298;
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#f6fcff";
+      ctx.font = '900 18px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText("FINAL SCORE", bx + 6, fy);
+
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#ffd86b";
+      ctx.font = '900 24px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`${state.score}`, bx + bw - 6, fy);
+
+      ctx.textAlign = "center";
+      ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
+      const subBits = [];
+      if (summary && summary.isNewBest) subBits.push("NEW BEST!");
+      else subBits.push(`Best: ${summary ? summary.levelBest : state.bestScore}`);
+      if (state.newlyUnlockedLevel) subBits.push(`Level ${state.currentLevel + 1} Unlocked!`);
+      ctx.fillStyle = state.newlyUnlockedLevel || (summary && summary.isNewBest) ? "#ffd86b" : COLORS.uiAccent;
+      ctx.fillText(subBits.join("  ·  "), WIDTH / 2, cardY + 322);
 
       // Action button pill
       ctx.fillStyle = "#33d982";
       ctx.strokeStyle = COLORS.ink;
       ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.roundRect(WIDTH / 2 - 138, cardY + 150, 276, 38, 19);
+      ctx.roundRect(WIDTH / 2 - 144, cardY + 338, 288, 34, 17);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = COLORS.ink;
-      ctx.font = '800 13.5px "Segoe UI", system-ui, sans-serif';
+      ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
       ctx.fillText(
         hasNext ? `SPACE / Click → Level ${state.currentLevel + 1}` : "SPACE / Click → Replay L1",
         WIDTH / 2,
-        cardY + 169.5
+        cardY + 355.5
       );
       ctx.restore();
     }
 
     function drawGameOverOverlay(state) {
       const stats = pyrometers.getCalibrationStats(state);
+      const summary = state.finalScoreSummary;
       ctx.save();
-      ctx.fillStyle = "rgba(10, 22, 36, 0.56)";
+      ctx.fillStyle = "rgba(10, 22, 36, 0.58)";
       ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-      const cardW = 388;
-      const cardH = 198;
+      const cardW = 420;
+      const cardH = 248;
       const cardX = (WIDTH - cardW) / 2;
       const cardY = (HEIGHT - cardH) / 2;
 
@@ -435,33 +544,54 @@
       ctx.strokeStyle = COLORS.ink;
       ctx.lineWidth = 4;
       ctx.font = '900 34px "Segoe UI", system-ui, sans-serif';
-      ctx.strokeText("GAME OVER", WIDTH / 2, cardY + 48);
-      ctx.fillText("GAME OVER", WIDTH / 2, cardY + 48);
+      ctx.strokeText("GAME OVER", WIDTH / 2, cardY + 42);
+      ctx.fillText("GAME OVER", WIDTH / 2, cardY + 42);
 
       ctx.fillStyle = COLORS.uiText;
-      ctx.font = '600 15px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(state.failureReason || "Fell into a glacial crevasse!", WIDTH / 2, cardY + 88);
+      ctx.font = '600 14.5px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(state.failureReason || "Fell into a glacial crevasse!", WIDTH / 2, cardY + 78);
 
-      ctx.fillStyle = COLORS.uiAccent;
-      ctx.font = '700 14px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(
-        `Score: ${state.score}  ·  Pyrometers: ${stats.calibrated}/${stats.totalAssemblies}  ·  Best: ${state.bestScore}`,
-        WIDTH / 2,
-        cardY + 122
+      // Compact partial score breakdown box
+      const bx = cardX + 28;
+      const bw = cardW - 56;
+      ctx.fillStyle = "rgba(10, 26, 42, 0.4)";
+      ctx.strokeStyle = "rgba(216, 242, 255, 0.2)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(bx, cardY + 98, bw, 76, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      drawScoreRow(
+        `Filaments (${summary ? summary.filamentMatches : stats.connectedNodes} matched)`,
+        `+${summary ? summary.filaments : 0}`,
+        bx + 14,
+        cardY + 116,
+        bw - 28,
+        "#78ebff"
       );
+      drawScoreRow(
+        `Assemblies (${stats.calibrated}/${stats.totalAssemblies})`,
+        `+${summary ? summary.assemblies : 0}`,
+        bx + 14,
+        cardY + 137,
+        bw - 28,
+        "#78ebff"
+      );
+      drawScoreRow("Final Score", `${state.score}`, bx + 14, cardY + 159, bw - 28, "#ffd86b");
 
       // Compact retry pill
       ctx.fillStyle = "#ffd86b";
       ctx.strokeStyle = COLORS.ink;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(WIDTH / 2 - 122, cardY + 144, 244, 34, 17);
+      ctx.roundRect(WIDTH / 2 - 122, cardY + 194, 244, 34, 17);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = COLORS.ink;
       ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText("Press SPACE / R or Click to Retry", WIDTH / 2, cardY + 161.5);
+      ctx.fillText("Press SPACE / R or Click to Retry", WIDTH / 2, cardY + 211.5);
       ctx.restore();
     }
 

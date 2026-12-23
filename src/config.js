@@ -46,6 +46,17 @@
       chestBonus: 25,
     }),
 
+    SCORING: Object.freeze({
+      filamentMatch: 25,
+      assemblyCalibrated: 60,
+      levelCompleteBase: 100,
+      coreHpBonusPerPct: 1.5,
+      perfectCoreBonus: 120,
+      timeBonusPerSec: 3,
+      timeBonusMax: 200,
+      noMismatchBonus: 50,
+    }),
+
     INTERACTION: Object.freeze({
       range: 74,
       messageDuration: 2.8,
@@ -75,8 +86,8 @@
 
     PYROMETERS: Object.freeze({
       interactRange: 62,
-      filamentBonus: 20,
-      assemblyBonus: 40,
+      filamentBonus: 25,
+      assemblyBonus: 60,
       feedbackDuration: 1.25,
       trimStep: 6,
       trimMin: -28,

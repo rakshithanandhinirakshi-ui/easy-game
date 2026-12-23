@@ -21,6 +21,7 @@
       darkColor: fc.dark,
       connected: false,
       connectedSocketId: null,
+      scored: false,
       pulse: 0,
       shake: 0,
     };
@@ -227,6 +228,7 @@
     }
 
     for (const asm of assemblies) {
+      asm.scored = false;
       asm.sockets = makeSockets(asm, asm.colors);
       asm.core = {
         hp: PYROMETERS.coreMaxHp,
@@ -419,8 +421,17 @@
     asm.calibrated = count === total;
 
     if (asm.calibrated && !wasCalibrated) {
-      state.score += PYROMETERS.assemblyBonus;
-      if (state.score > state.bestScore) state.bestScore = state.score;
+      let gained = 0;
+      if (!asm.scored) {
+        asm.scored = true;
+        gained = CONFIG.SCORING ? CONFIG.SCORING.assemblyCalibrated : PYROMETERS.assemblyBonus;
+        state.score += gained;
+        if (state.scoreStats) {
+          state.scoreStats.assemblies += gained;
+          state.scoreStats.calibratedCount += 1;
+        }
+        if (state.score > state.bestScore) state.bestScore = state.score;
+      }
       asm.bounce = 1;
       if (state.audio) {
         const allDone = state.pyrometers.every((a) => a.calibrated);
@@ -431,7 +442,9 @@
       showMessage(
         state,
         { x: asm.x, y: asm.y - 18 },
-        `✓ ${asm.name} CALIBRATED! (${asm.targetTemp}°C SAFE) +${PYROMETERS.assemblyBonus}`
+        gained > 0
+          ? `✓ ${asm.name} CALIBRATED! (${asm.targetTemp}°C SAFE) +${gained}`
+          : `✓ ${asm.name} CALIBRATED! (${asm.targetTemp}°C SAFE)`
       );
       return true;
     }
@@ -466,13 +479,22 @@
       socket.feedback = "correct";
       socket.feedbackTimer = PYROMETERS.feedbackDuration;
       state.heldFilament = null;
-      state.score += PYROMETERS.filamentBonus;
-      if (state.score > state.bestScore) state.bestScore = state.score;
+      let matchPoints = 0;
+      if (!sourceNode.scored) {
+        sourceNode.scored = true;
+        matchPoints = CONFIG.SCORING ? CONFIG.SCORING.filamentMatch : PYROMETERS.filamentBonus;
+        state.score += matchPoints;
+        if (state.scoreStats) {
+          state.scoreStats.filaments += matchPoints;
+          state.scoreStats.filamentMatches += 1;
+        }
+        if (state.score > state.bestScore) state.bestScore = state.score;
+      }
       asm.bounce = 0.85;
 
       emitBurst(state, socket.x, socket.y, 12, "#33d982", 34, 118);
       emitBurst(state, socket.x, socket.y, 8, srcColor.hex, 28, 92);
-      setFeedback(state, "correct", sourceNode.x, sourceNode.y, socket.x, socket.y, srcColor.hex, `✓ ${srcColor.name} matched!`);
+      setFeedback(state, "correct", sourceNode.x, sourceNode.y, socket.x, socket.y, srcColor.hex, matchPoints > 0 ? `✓ ${srcColor.name} matched! +${matchPoints}` : `✓ ${srcColor.name} matched!`);
 
       const justCalibrated = refreshAssemblyStatus(state, asm, emitBurst, showMessage);
       if (!justCalibrated) {
@@ -481,7 +503,9 @@
         showMessage(
           state,
           { x: socket.x, y: socket.y },
-          `✓ ${srcColor.name} matched! (${linked}/${asm.sockets.length} · → ${asm.targetTemp}°C)`
+          matchPoints > 0
+            ? `✓ ${srcColor.name} matched! +${matchPoints} (${linked}/${asm.sockets.length} · → ${asm.targetTemp}°C)`
+            : `✓ ${srcColor.name} matched! (${linked}/${asm.sockets.length} · → ${asm.targetTemp}°C)`
         );
       }
 
@@ -491,6 +515,9 @@
     }
 
     // INCORRECT COMBINATION — blocked AND triggers a visible thermal spike!
+    if (state.scoreStats) {
+      state.scoreStats.mismatches += 1;
+    }
     socket.shake = 1;
     socket.feedback = "incorrect";
     socket.feedbackTimer = PYROMETERS.feedbackDuration;

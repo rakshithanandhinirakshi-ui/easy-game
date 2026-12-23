@@ -25,6 +25,7 @@
       fogWindPush: 0,
       mismatchSpike: 10,
       coreDamageRate: 10,
+      parTime: 45,
     }),
     Object.freeze({
       id: 2,
@@ -46,6 +47,7 @@
       fogWindPush: 12,
       mismatchSpike: 13,
       coreDamageRate: 12,
+      parTime: 75,
     }),
     Object.freeze({
       id: 3,
@@ -67,6 +69,7 @@
       fogWindPush: 22,
       mismatchSpike: 15,
       coreDamageRate: 14,
+      parTime: 105,
     }),
     Object.freeze({
       id: 4,
@@ -88,6 +91,7 @@
       fogWindPush: 34,
       mismatchSpike: 18,
       coreDamageRate: 17,
+      parTime: 120,
     }),
   ]);
 

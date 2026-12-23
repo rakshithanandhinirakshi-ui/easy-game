@@ -13,10 +13,57 @@
     VICTORY: "victory",
   });
 
+  const BEST_SCORES_KEY = "alpine_icefield_best_scores";
+
+  function loadBestScores() {
+    try {
+      const raw = window.localStorage && window.localStorage.getItem(BEST_SCORES_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") return parsed;
+      }
+    } catch (_) {}
+    return {};
+  }
+
+  function saveBestScores(map) {
+    try {
+      if (window.localStorage) {
+        window.localStorage.setItem(BEST_SCORES_KEY, JSON.stringify(map));
+      }
+    } catch (_) {}
+  }
+
+  function createScoreStats() {
+    return {
+      crystals: 0,
+      chest: 0,
+      filaments: 0,
+      filamentMatches: 0,
+      mismatches: 0,
+      assemblies: 0,
+      calibratedCount: 0,
+      levelBase: 0,
+      coreBonus: 0,
+      perfectCoreBonus: 0,
+      speedBonus: 0,
+      cleanBonus: 0,
+      avgCoreHp: 100,
+      parTime: 45,
+      finalScore: 0,
+      rank: "C",
+      isNewBest: false,
+    };
+  }
+
+  AlpineGame.saveBestScores = saveBestScores;
+
   AlpineGame.createGameState = function createGameState() {
     const levels = AlpineGame.levels;
     const unlockedLevel = levels ? levels.loadUnlockedLevel() : 1;
     const currentLevel = 1;
+    const levelBestScores = loadBestScores();
+    const initialBest = Number(levelBestScores[currentLevel]) || 0;
     return {
       phase: AlpineGame.PHASES.TITLE,
       currentLevel,
@@ -28,7 +75,10 @@
       elapsed: 0,
       runTime: 0,
       score: 0,
-      bestScore: 0,
+      bestScore: initialBest,
+      levelBestScores,
+      scoreStats: createScoreStats(),
+      finalScoreSummary: null,
       crystalsCollected: 0,
       frameCount: 0,
       fps: 60,
@@ -115,9 +165,16 @@
   };
 
   AlpineGame.resetRunState = function resetRunState(state, preserveBest = true) {
-    const best = preserveBest ? state.bestScore : 0;
+    if (!preserveBest) {
+      state.levelBestScores = {};
+      saveBestScores(state.levelBestScores);
+    }
+    const levelBest = preserveBest ? (Number(state.levelBestScores && state.levelBestScores[state.currentLevel]) || 0) : 0;
+    const overallBest = preserveBest ? Math.max(state.bestScore || 0, levelBest) : 0;
     state.score = 0;
-    state.bestScore = best;
+    state.bestScore = overallBest;
+    state.scoreStats = createScoreStats();
+    state.finalScoreSummary = null;
     state.runTime = 0;
     state.crystalsCollected = 0;
     state.screenShake = 0;
