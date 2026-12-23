@@ -136,7 +136,7 @@
         musicInterval = window.setInterval(playMusicStep, 580);
       }
       if (ctx.state === "suspended") {
-        ctx.resume().catch(() => {});
+        ctx.resume().catch(() => { });
       }
       unlocked = true;
       return true;
@@ -309,11 +309,11 @@
         musicInterval = null;
       }
       if (windSource) {
-        try { windSource.stop(); } catch (_) {}
+        try { windSource.stop(); } catch (_) { }
         windSource = null;
       }
       if (ctx) {
-        try { ctx.close(); } catch (_) {}
+        try { ctx.close(); } catch (_) { }
         ctx = null;
       }
     }

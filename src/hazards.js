@@ -95,8 +95,8 @@
         cx: wSouth.center,
         cy: 548,
         halfLength: 58,
-        halfHeight: 15, // Narrow crystal-ice arch (30px tall)
-        arch: 6,
+        halfHeight: 14, // Sleek hourglass-narrow crystal-ice arch (28px tall)
+        arch: 7,
       },
       {
         id: "ne_rope",
@@ -120,16 +120,16 @@
       },
     ];
 
-    // Red-and-white striped hazard stakes with fluttering pennants near dangerous crevasse lips
+    // Red-and-white striped hazard stakes with warning signboards near dangerous crevasse lips
     const stakeSpecs = [
-      { cIdx: 0, y: 294, side: "right" },
-      { cIdx: 0, y: 452, side: "left" },
-      { cIdx: 0, y: 452, side: "right" },
-      { cIdx: 0, y: 618, side: "left" },
-      { cIdx: 1, y: 298, side: "left" },
-      { cIdx: 1, y: 458, side: "left" },
-      { cIdx: 1, y: 458, side: "right" },
-      { cIdx: 1, y: 622, side: "right" },
+      { cIdx: 0, y: 294, side: "right", sign: true },
+      { cIdx: 0, y: 452, side: "left", sign: false },
+      { cIdx: 0, y: 452, side: "right", sign: true },
+      { cIdx: 0, y: 618, side: "left", sign: true },
+      { cIdx: 1, y: 298, side: "left", sign: true },
+      { cIdx: 1, y: 458, side: "left", sign: true },
+      { cIdx: 1, y: 458, side: "right", sign: false },
+      { cIdx: 1, y: 622, side: "right", sign: true },
     ];
 
     state.warningStakes = stakeSpecs.map((spec, i) => {
@@ -138,6 +138,7 @@
         x: spec.side === "left" ? b.left - 16 : b.right + 16,
         y: spec.y,
         dir: spec.side === "left" ? -1 : 1,
+        sign: spec.sign,
         phase: i * 0.9,
       };
     });
@@ -504,6 +505,25 @@
         state.slushZones.splice(i, 1);
       }
     }
+
+    // 4. Subtle trickling ice crumbs slipping off dangerous crevasse rims
+    if (state.crevasses.length > 0 && Math.random() < dt * 5.5) {
+      const c = state.crevasses[Math.floor(Math.random() * state.crevasses.length)];
+      const ry = ICEFIELD.y + 24 + Math.random() * (ICEFIELD.height - 48);
+      const b = getCrevasseBoundsAtY(c, ry);
+      const onLeft = Math.random() < 0.5;
+      const sx = onLeft ? b.left + 1 : b.right - 1;
+      state.particles.push({
+        x: sx,
+        y: ry,
+        vx: (onLeft ? 1 : -1) * (10 + Math.random() * 14),
+        vy: 18 + Math.random() * 18,
+        size: 1.9 + Math.random() * 1.8,
+        life: 0.42,
+        maxLife: 0.42,
+        color: "#dff8ff",
+      });
+    }
   }
 
   function isPointOnBridge(x, y, bridge, grace = 0) {
@@ -800,16 +820,17 @@
   function drawBridgeNarrowIce(ctx, b) {
     const x = b.cx - b.halfLength;
     const w = b.halfLength * 2;
-    const h = b.halfHeight * 2;
     const topY = b.cy - b.halfHeight;
+    const botY = b.cy + b.halfHeight;
+    const pinch = 4; // Distinctive hourglass-pinched crystal ice shape
 
     // Abyss shadow
     ctx.fillStyle = "rgba(6, 20, 34, 0.45)";
     ctx.beginPath();
     ctx.moveTo(x + 4, topY + 10);
-    ctx.quadraticCurveTo(b.cx, topY + 4, x + w - 4, topY + 10);
-    ctx.lineTo(x + w - 4, topY + h + 14);
-    ctx.quadraticCurveTo(b.cx, topY + h + 6, x + 4, topY + h + 14);
+    ctx.quadraticCurveTo(b.cx, topY + 10 + pinch, x + w - 4, topY + 10);
+    ctx.lineTo(x + w - 4, botY + 14);
+    ctx.quadraticCurveTo(b.cx, botY + 14 - pinch, x + 4, botY + 14);
     ctx.closePath();
     ctx.fill();
 
@@ -819,32 +840,39 @@
     ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.moveTo(x, topY + 4);
-    ctx.quadraticCurveTo(b.cx, topY - b.arch, x + w, topY + 4);
-    ctx.lineTo(x + w, topY + h + 8);
-    ctx.quadraticCurveTo(b.cx, topY + h - b.arch + 6, x, topY + h + 8);
+    ctx.quadraticCurveTo(b.cx, topY + 4 + pinch, x + w, topY + 4);
+    ctx.lineTo(x + w, botY + 8);
+    ctx.quadraticCurveTo(b.cx, botY + 8 - pinch, x, botY + 8);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Sleek narrow top crystal deck
+    // Sleek pinched crystal top deck
     ctx.fillStyle = "#dcf8ff";
     ctx.beginPath();
-    ctx.moveTo(x, topY + 2);
-    ctx.quadraticCurveTo(b.cx, topY - b.arch - 2, x + w, topY + 2);
-    ctx.lineTo(x + w, topY + h);
-    ctx.quadraticCurveTo(b.cx, topY + h - b.arch - 2, x, topY + h);
+    ctx.moveTo(x, topY);
+    ctx.quadraticCurveTo(b.cx, topY + pinch, x + w, topY);
+    ctx.lineTo(x + w, botY);
+    ctx.quadraticCurveTo(b.cx, botY - pinch, x, botY);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Glossy white ice highlights across the narrow slab
+    // Center crystal seam & glossy specular highlights
     ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 2.8;
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(x + 14, topY + 6);
-    ctx.quadraticCurveTo(b.cx, topY - b.arch + 3, x + w - 14, topY + 6);
+    ctx.moveTo(x + 14, topY + 5);
+    ctx.quadraticCurveTo(b.cx, topY + pinch + 5, x + w - 14, topY + 5);
     ctx.stroke();
+
+    // Caution amber edge dots on the narrow unprotected waist
+    ctx.fillStyle = COLORS.dangerAmber;
+    ctx.beginPath();
+    ctx.arc(b.cx, topY + pinch + 1, 2.5, 0, Math.PI * 2);
+    ctx.arc(b.cx, botY - pinch - 1, 2.5, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   function drawBridgeRope(ctx, b, elapsed) {
@@ -1020,9 +1048,39 @@
     }
   }
 
+  function drawBridgeApproachGuides(ctx, b, elapsed) {
+    const pulse = 0.48 + Math.sin(elapsed * 4.6 + b.cy * 0.05) * 0.35;
+    const isNarrow = b.type === "narrow_ice" || b.type === "rope";
+    const color = isNarrow ? `rgba(255, 198, 72, ${pulse})` : `rgba(120, 238, 192, ${pulse})`;
+    const leftX = b.cx - b.halfLength - 11;
+    const rightX = b.cx + b.halfLength + 11;
+
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    // Left chevron pointing onto bridge
+    ctx.beginPath();
+    ctx.moveTo(leftX - 5, b.cy - 7);
+    ctx.lineTo(leftX + 2, b.cy);
+    ctx.lineTo(leftX - 5, b.cy + 7);
+    ctx.stroke();
+
+    // Right chevron pointing onto bridge
+    ctx.beginPath();
+    ctx.moveTo(rightX + 5, b.cy - 7);
+    ctx.lineTo(rightX - 2, b.cy);
+    ctx.lineTo(rightX + 5, b.cy + 7);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawBridges(ctx, state) {
     ctx.save();
     for (const b of state.bridges) {
+      drawBridgeApproachGuides(ctx, b, state.elapsed);
       if (b.type === "plank") drawBridgePlank(ctx, b);
       else if (b.type === "narrow_ice") drawBridgeNarrowIce(ctx, b);
       else if (b.type === "rope") drawBridgeRope(ctx, b, state.elapsed);
@@ -1032,6 +1090,7 @@
   }
 
   function drawWarningMarkers(ctx, state) {
+    const pulse = 0.5 + Math.sin(state.elapsed * 5.2) * 0.5;
     ctx.save();
     for (const stake of state.warningStakes) {
       const flutter = Math.sin(state.elapsed * 6.5 + stake.phase) * 2.6;
@@ -1058,18 +1117,70 @@
       ctx.fillRect(sx - 1.8, sy - 20, 3.6, 5);
       ctx.fillRect(sx - 1.8, sy - 10, 3.6, 5);
 
-      // Fluttering triangular warning pennant pointing away from chasm
-      ctx.fillStyle = COLORS.dangerRed;
-      ctx.strokeStyle = COLORS.ink;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(sx + 1 * stake.dir, sy - 24);
-      ctx.lineTo(sx + 14 * stake.dir, sy - 19 + flutter);
-      ctx.lineTo(sx + 1 * stake.dir, sy - 14);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      if (stake.sign) {
+        // High-contrast yellow/black cartoon warning diamond (!) near crevasse drop-offs
+        const dy = sy - 28;
+        ctx.save();
+        ctx.translate(sx, dy);
+        ctx.fillStyle = `rgba(255, 190, 69, ${0.28 + pulse * 0.28})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, 12, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = COLORS.dangerAmber;
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(0, -9);
+        ctx.lineTo(9, 0);
+        ctx.lineTo(0, 9);
+        ctx.lineTo(-9, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = COLORS.ink;
+        ctx.font = '900 10px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("!", 0, 0.5);
+        ctx.restore();
+      } else {
+        // Fluttering triangular warning pennant pointing away from chasm
+        ctx.fillStyle = COLORS.dangerRed;
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(sx + 1 * stake.dir, sy - 24);
+        ctx.lineTo(sx + 14 * stake.dir, sy - 19 + flutter);
+        ctx.lineTo(sx + 1 * stake.dir, sy - 14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
     }
+    ctx.restore();
+  }
+
+  function drawCrevasseEdgeAlert(ctx, state) {
+    if (state.dangerLevel <= 0.35 || state.phase !== "playing") return;
+    const strength = Math.min(1, (state.dangerLevel - 0.35) / 0.65);
+    const pulse = 0.6 + Math.sin(state.elapsed * 12) * 0.4;
+    const alpha = strength * pulse * 0.24;
+
+    ctx.save();
+    const grad = ctx.createRadialGradient(
+      CONFIG.WIDTH / 2,
+      CONFIG.HEIGHT / 2,
+      CONFIG.WIDTH * 0.3,
+      CONFIG.WIDTH / 2,
+      CONFIG.HEIGHT / 2,
+      CONFIG.WIDTH * 0.64
+    );
+    grad.addColorStop(0, "rgba(255, 76, 60, 0)");
+    grad.addColorStop(1, `rgba(255, 76, 60, ${alpha.toFixed(3)})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
     ctx.restore();
   }
 
@@ -1411,6 +1522,7 @@
     drawCrevasses,
     drawBridges,
     drawWarningMarkers,
+    drawCrevasseEdgeAlert,
     drawPlayerDangerWarning,
   };
 })();

@@ -751,8 +751,11 @@
         entities.drawActiveMessage(ctx, state);
       }
 
-      // 9. Soft winter frame vignette for immersive focus
+      // 9. Soft winter frame vignette + subtle red pulse when near crevasse drop-off
       drawAtmosphereVignette();
+      if (hazards.drawCrevasseEdgeAlert) {
+        hazards.drawCrevasseEdgeAlert(ctx, state);
+      }
 
       ctx.restore();
 
